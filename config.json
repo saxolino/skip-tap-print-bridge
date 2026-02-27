@@ -1,0 +1,17 @@
+{
+  "port": 9100,
+  "printers": [
+    {
+      "name": "Cucina",
+      "type": "epson",
+      "interface": "tcp://192.168.1.100:9100",
+      "width": 80
+    },
+    {
+      "name": "Bar",
+      "type": "epson",
+      "interface": "tcp://192.168.1.101:9100",
+      "width": 80
+    }
+  ]
+}
