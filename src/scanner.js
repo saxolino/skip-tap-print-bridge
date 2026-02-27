@@ -1,5 +1,7 @@
 const net = require("net");
 const os = require("os");
+const { execFileSync } = require("child_process");
+const fs = require("fs");
 
 /**
  * Get the local subnet base (e.g. "192.168.1") from network interfaces.
@@ -11,7 +13,6 @@ function getLocalSubnets() {
   for (const iface of Object.values(interfaces)) {
     for (const addr of iface) {
       if (addr.family === "IPv4" && !addr.internal) {
-        // Extract first 3 octets
         const parts = addr.address.split(".");
         subnets.push(parts.slice(0, 3).join("."));
       }
@@ -23,7 +24,6 @@ function getLocalSubnets() {
 
 /**
  * Try TCP connection to host:port with timeout.
- * Returns true if port is open.
  */
 function probePort(host, port, timeoutMs = 500) {
   return new Promise((resolve) => {
@@ -51,11 +51,6 @@ function probePort(host, port, timeoutMs = 500) {
 
 /**
  * Scan local network for thermal printers (port 9100).
- * Scans .1-.254 on each local subnet.
- * Uses batches of 50 concurrent connections to avoid socket exhaustion.
- *
- * @param {function} onProgress - callback(scanned, total) for progress
- * @returns {Promise<Array<{ ip: string, port: number }>>}
  */
 async function scanForPrinters(onProgress) {
   const subnets = getLocalSubnets();
@@ -86,7 +81,7 @@ async function scanForPrinters(onProgress) {
     for (const { host, open } of results) {
       if (open) {
         found.push({ ip: host, port: PRINTER_PORT });
-        console.log(`[Scanner] Found printer at ${host}:${PRINTER_PORT}`);
+        console.log(`[Scanner] Found network printer at ${host}:${PRINTER_PORT}`);
       }
     }
 
@@ -96,4 +91,101 @@ async function scanForPrinters(onProgress) {
   return found;
 }
 
-module.exports = { scanForPrinters, getLocalSubnets };
+/**
+ * Detect USB/system printers connected to this machine.
+ * Cross-platform: macOS/Linux (lpstat), Linux (/dev/usb), Windows (PowerShell).
+ * Uses execFileSync (no shell injection risk).
+ *
+ * @returns {Array<{ name: string, interface: string, type: 'usb' }>}
+ */
+function detectUsbPrinters() {
+  const found = [];
+  const platform = os.platform();
+
+  try {
+    if (platform === "darwin" || platform === "linux") {
+      // lpstat -p lists all CUPS printers (safe: no user input)
+      try {
+        const output = execFileSync("lpstat", ["-p"], {
+          encoding: "utf-8",
+          timeout: 5000,
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+        const lines = output.split("\n").filter((l) => l.startsWith("printer"));
+
+        for (const line of lines) {
+          const match = line.match(/^printer\s+(\S+)/);
+          if (match) {
+            const printerName = match[1];
+            found.push({
+              name: printerName.replace(/_/g, " "),
+              interface: `printer:${printerName}`,
+              type: "usb",
+            });
+          }
+        }
+      } catch {
+        // lpstat not available
+      }
+
+      // Linux: check /dev/usb/lp* (direct USB devices)
+      if (platform === "linux") {
+        for (let i = 0; i < 10; i++) {
+          const devPath = `/dev/usb/lp${i}`;
+          if (fs.existsSync(devPath)) {
+            found.push({
+              name: `USB Stampante ${i}`,
+              interface: devPath,
+              type: "usb",
+            });
+            console.log(`[Scanner] Found USB printer at ${devPath}`);
+          }
+        }
+      }
+    } else if (platform === "win32") {
+      // Windows: PowerShell Get-Printer (safe: no user input, execFileSync)
+      try {
+        const output = execFileSync("powershell", [
+          "-NoProfile",
+          "-Command",
+          "Get-Printer | Select-Object Name,PortName | ConvertTo-Csv -NoTypeInformation",
+        ], { encoding: "utf-8", timeout: 10000, stdio: ["pipe", "pipe", "pipe"] });
+
+        const lines = output.split("\n").slice(1).filter((l) => l.trim());
+        for (const line of lines) {
+          const match = line.match(/"([^"]+)","([^"]+)"/);
+          if (match) {
+            found.push({
+              name: match[1],
+              interface: match[2].startsWith("USB") || match[2].startsWith("COM")
+                ? match[2]
+                : `printer:${match[1]}`,
+              type: "usb",
+            });
+          }
+        }
+      } catch {
+        // PowerShell not available
+      }
+    }
+  } catch (err) {
+    console.error("[Scanner] USB detection error:", err.message);
+  }
+
+  console.log(`[Scanner] Found ${found.length} USB/system printer(s)`);
+  return found;
+}
+
+/**
+ * Full discovery: network scan + USB detection in parallel.
+ */
+async function discoverAll(onProgress) {
+  const [networkPrinters, usbPrinters] = await Promise.all([
+    scanForPrinters(onProgress),
+    Promise.resolve(detectUsbPrinters()),
+  ]);
+
+  return { networkPrinters, usbPrinters };
+}
+
+module.exports = { scanForPrinters, detectUsbPrinters, discoverAll, getLocalSubnets };

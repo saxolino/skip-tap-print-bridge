@@ -2,7 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const { loadConfig, saveConfig } = require("./config");
 const { printHtml, checkPrinter } = require("./printer");
-const { scanForPrinters } = require("./scanner");
+const { discoverAll } = require("./scanner");
 
 const config = loadConfig();
 const app = express();
@@ -40,7 +40,7 @@ app.get("/printers", async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /discover — scan local network for thermal printers (port 9100)
+// GET /discover — full discovery: network scan + USB/system printers
 // ---------------------------------------------------------------------------
 let isScanning = false;
 
@@ -50,34 +50,37 @@ app.get("/discover", async (_req, res) => {
   }
 
   isScanning = true;
-  console.log("[Server] Starting network scan for printers...");
+  console.log("[Server] Starting full printer discovery (network + USB)...");
 
   try {
-    const found = await scanForPrinters((scanned, total) => {
-      // Log progress every 50 hosts
+    const { networkPrinters, usbPrinters } = await discoverAll((scanned, total) => {
       if (scanned % 50 === 0) {
         console.log(`[Scanner] ${scanned}/${total} hosts scanned...`);
       }
     });
 
-    // Filter out printers already configured
-    const configuredIPs = new Set(
-      config.printers.map((p) => {
-        const match = p.interface.match(/tcp:\/\/(.+?):/);
-        return match ? match[1] : null;
-      }).filter(Boolean)
-    );
+    // Mark already-configured printers
+    const configuredInterfaces = new Set(config.printers.map((p) => p.interface));
 
-    const results = found.map((f) => ({
+    const networkResults = networkPrinters.map((f) => ({
       ip: f.ip,
       port: f.port,
-      alreadyConfigured: configuredIPs.has(f.ip),
+      interface: `tcp://${f.ip}:${f.port}`,
+      type: "network",
+      alreadyConfigured: configuredInterfaces.has(`tcp://${f.ip}:${f.port}`),
     }));
 
-    console.log(`[Server] Scan complete: ${found.length} printer(s) found`);
-    res.json({ printers: results, scannedHosts: 254 });
+    const usbResults = usbPrinters.map((p) => ({
+      name: p.name,
+      interface: p.interface,
+      type: "usb",
+      alreadyConfigured: configuredInterfaces.has(p.interface),
+    }));
+
+    console.log(`[Server] Discovery done: ${networkPrinters.length} network, ${usbPrinters.length} USB`);
+    res.json({ network: networkResults, usb: usbResults });
   } catch (err) {
-    console.error("[Server] Scan error:", err);
+    console.error("[Server] Discovery error:", err);
     res.status(500).json({ error: err.message });
   } finally {
     isScanning = false;
@@ -86,37 +89,32 @@ app.get("/discover", async (_req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /configure — add a printer to config.json from the web app
-// Body: { name: string, ip: string, type?: string, width?: number }
+// Body: { name: string, interface: string, type?: string, width?: number }
+//   or: { name: string, ip: string, type?: string, width?: number } (legacy)
 // ---------------------------------------------------------------------------
 app.post("/configure", (req, res) => {
-  const { name, ip, type = "epson", width = 80 } = req.body;
+  const { name, type = "epson", width = 80 } = req.body;
+  // Support both "interface" (new) and "ip" (legacy)
+  const iface = req.body.interface || (req.body.ip ? `tcp://${req.body.ip}:9100` : null);
 
-  if (!name || !ip) {
-    return res.status(400).json({ error: "name and ip are required" });
+  if (!name || !iface) {
+    return res.status(400).json({ error: "name and interface (or ip) are required" });
   }
 
   // Check if already exists
-  const existing = config.printers.find(
-    (p) => p.interface === `tcp://${ip}:9100`
-  );
+  const existing = config.printers.find((p) => p.interface === iface);
   if (existing) {
     return res.status(409).json({
       error: `Stampante già configurata come "${existing.name}"`,
     });
   }
 
-  const newPrinter = {
-    name,
-    type,
-    interface: `tcp://${ip}:9100`,
-    width,
-  };
-
+  const newPrinter = { name, type, interface: iface, width };
   config.printers.push(newPrinter);
   const saved = saveConfig(config);
 
   if (saved) {
-    console.log(`[Server] Added printer "${name}" at ${ip}`);
+    console.log(`[Server] Added printer "${name}" → ${iface}`);
     res.json({ success: true, printer: newPrinter });
   } else {
     res.status(500).json({ error: "Failed to save config" });
@@ -160,7 +158,6 @@ app.post("/print", async (req, res) => {
     return res.status(400).json({ success: false, error: `Unsupported type: ${type}. Only "html" is supported.` });
   }
 
-  // Find printer config — if no name specified, use the first one
   const printerConfig = printerName
     ? config.printers.find((p) => p.name === printerName)
     : config.printers[0];
@@ -169,15 +166,13 @@ app.post("/print", async (req, res) => {
     return res.status(404).json({
       success: false,
       error: printerName
-        ? `Stampante "${printerName}" non trovata in config.json`
-        : "Nessuna stampante configurata in config.json",
+        ? `Stampante "${printerName}" non trovata`
+        : "Nessuna stampante configurata",
     });
   }
 
   try {
-    console.log(`[Server] Print job for "${printerConfig.name}" (${printerConfig.interface})`);
-
-    // Parse HTML → ESC/POS text commands → send to printer
+    console.log(`[Server] Print job → "${printerConfig.name}" (${printerConfig.interface})`);
     const result = await printHtml(content, printerConfig);
 
     if (result.success) {
@@ -192,29 +187,86 @@ app.post("/print", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Auto-discovery on first boot (empty config)
+// ---------------------------------------------------------------------------
+async function autoDiscoverOnFirstBoot() {
+  if (config.printers.length > 0) return; // Already configured
+
+  console.log("");
+  console.log("  🔍 Prima esecuzione — ricerca automatica stampanti...");
+
+  try {
+    const { networkPrinters, usbPrinters } = await discoverAll((scanned, total) => {
+      if (scanned % 100 === 0) process.stdout.write(".");
+    });
+    console.log("");
+
+    let added = 0;
+
+    // Auto-add network printers
+    for (let i = 0; i < networkPrinters.length; i++) {
+      const p = networkPrinters[i];
+      const name = `Stampante ${added + 1}`;
+      config.printers.push({
+        name,
+        type: "epson",
+        interface: `tcp://${p.ip}:${p.port}`,
+        width: 80,
+      });
+      console.log(`  ✓ Trovata: ${name} → tcp://${p.ip}:${p.port}`);
+      added++;
+    }
+
+    // Auto-add USB printers
+    for (const p of usbPrinters) {
+      const name = p.name || `USB Stampante ${added + 1}`;
+      config.printers.push({
+        name,
+        type: "epson",
+        interface: p.interface,
+        width: 80,
+      });
+      console.log(`  ✓ Trovata: ${name} → ${p.interface}`);
+      added++;
+    }
+
+    if (added > 0) {
+      saveConfig(config);
+      console.log(`\n  ✅ ${added} stampant${added === 1 ? "e" : "i"} configurata/e automaticamente!`);
+      console.log("  Puoi rinominarle dalla dashboard Skip Tap → Stampanti.\n");
+    } else {
+      console.log("  Nessuna stampante trovata. Collegane una e riavvia,");
+      console.log("  oppure usa 'Cerca stampanti' dalla dashboard.\n");
+    }
+  } catch (err) {
+    console.error("  Errore durante la ricerca:", err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Start server
 // ---------------------------------------------------------------------------
 const PORT = config.port || 9100;
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
   console.log("");
   console.log("  ╔══════════════════════════════════════════╗");
   console.log("  ║   Skip Tap Print Bridge v1.0.0           ║");
-  console.log(`  ║   Running on http://localhost:${PORT}       ║`);
-  console.log(`  ║   Stampanti configurate: ${config.printers.length}               ║`);
+  console.log(`  ║   http://localhost:${PORT}                  ║`);
   console.log("  ╚══════════════════════════════════════════╝");
-  console.log("");
 
-  if (config.printers.length === 0) {
-    console.warn("  ⚠ Nessuna stampante configurata!");
-    console.warn("  Apri la dashboard Skip Tap > Stampanti per configurare.");
-    console.warn("");
-  } else {
+  // Auto-discover on first boot
+  await autoDiscoverOnFirstBoot();
+
+  if (config.printers.length > 0) {
+    console.log(`  Stampanti configurate: ${config.printers.length}`);
     config.printers.forEach((p, i) => {
-      console.log(`  ${i + 1}. ${p.name} (${p.type}) → ${p.interface}`);
+      console.log(`  ${i + 1}. ${p.name} → ${p.interface}`);
     });
-    console.log("");
   }
+  console.log("");
+  console.log("  Pronto! La dashboard rileva il bridge automaticamente.");
+  console.log("");
 });
 
 // Graceful shutdown
