@@ -1,8 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const { loadConfig, saveConfig } = require("./config");
-const { renderHtmlToImage, closeBrowser } = require("./renderer");
-const { printImage, checkPrinter } = require("./printer");
+const { printHtml, checkPrinter } = require("./printer");
 const { scanForPrinters } = require("./scanner");
 
 const config = loadConfig();
@@ -178,12 +177,8 @@ app.post("/print", async (req, res) => {
   try {
     console.log(`[Server] Print job for "${printerConfig.name}" (${printerConfig.interface})`);
 
-    // 1. Render HTML → PNG
-    const imageBuffer = await renderHtmlToImage(content, printerConfig.width || 80);
-    console.log(`[Server] Rendered ${imageBuffer.length} bytes PNG`);
-
-    // 2. Send to thermal printer via ESC/POS
-    const result = await printImage(imageBuffer, printerConfig);
+    // Parse HTML → ESC/POS text commands → send to printer
+    const result = await printHtml(content, printerConfig);
 
     if (result.success) {
       res.json({ success: true });
@@ -223,13 +218,11 @@ app.listen(PORT, () => {
 });
 
 // Graceful shutdown
-process.on("SIGINT", async () => {
+process.on("SIGINT", () => {
   console.log("\n[Server] Shutting down...");
-  await closeBrowser();
   process.exit(0);
 });
 
-process.on("SIGTERM", async () => {
-  await closeBrowser();
+process.on("SIGTERM", () => {
   process.exit(0);
 });

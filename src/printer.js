@@ -2,6 +2,7 @@ const {
   ThermalPrinter,
   PrinterTypes,
 } = require("node-thermal-printer");
+const { parseReceiptHtml } = require("./renderer");
 
 /**
  * Map config type string to node-thermal-printer PrinterTypes
@@ -15,16 +16,12 @@ const PRINTER_TYPE_MAP = {
 };
 
 /**
- * Print a PNG buffer to a thermal printer via ESC/POS raster image.
- *
- * @param {Buffer} imageBuffer - PNG image buffer
- * @param {object} printerConfig - { name, type, interface, width }
- * @returns {Promise<{ success: boolean, error?: string }>}
+ * Create a ThermalPrinter instance from config.
  */
-async function printImage(imageBuffer, printerConfig) {
+function createPrinter(printerConfig) {
   const printerType = PRINTER_TYPE_MAP[printerConfig.type] || PrinterTypes.EPSON;
 
-  const printer = new ThermalPrinter({
+  return new ThermalPrinter({
     type: printerType,
     interface: printerConfig.interface,
     width: printerConfig.width === 58 ? 32 : 48, // characters: 58mm=32, 80mm=48
@@ -32,14 +29,72 @@ async function printImage(imageBuffer, printerConfig) {
       timeout: 5000,
     },
   });
+}
+
+/**
+ * Print HTML receipt to a thermal printer.
+ * Parses HTML → ESC/POS text commands (no Puppeteer needed).
+ *
+ * @param {string} html - HTML receipt content
+ * @param {object} printerConfig - { name, type, interface, width }
+ * @returns {Promise<{ success: boolean, error?: string }>}
+ */
+async function printHtml(html, printerConfig) {
+  const printer = createPrinter(printerConfig);
 
   try {
     const isConnected = await printer.isPrinterConnected();
     if (!isConnected) {
-      return { success: false, error: `Stampante "${printerConfig.name}" non raggiungibile (${printerConfig.interface})` };
+      return {
+        success: false,
+        error: `Stampante "${printerConfig.name}" non raggiungibile (${printerConfig.interface})`,
+      };
     }
 
-    await printer.printImageBuffer(imageBuffer);
+    // Parse HTML into structured blocks
+    const blocks = parseReceiptHtml(html);
+
+    for (const block of blocks) {
+      if (block.separator) {
+        printer.drawLine();
+        continue;
+      }
+
+      // Alignment
+      if (block.align === "center") {
+        printer.alignCenter();
+      } else if (block.align === "right") {
+        printer.alignRight();
+      } else {
+        printer.alignLeft();
+      }
+
+      // Size
+      if (block.size === "large") {
+        printer.setTextDoubleHeight();
+        printer.setTextDoubleWidth();
+      } else {
+        printer.setTextNormal();
+      }
+
+      // Bold
+      if (block.bold) {
+        printer.bold(true);
+      }
+
+      printer.println(block.text);
+
+      // Reset
+      if (block.bold) {
+        printer.bold(false);
+      }
+      if (block.size === "large") {
+        printer.setTextNormal();
+      }
+    }
+
+    printer.alignLeft();
+    printer.newLine();
     printer.cut();
     await printer.execute();
 
@@ -55,13 +110,7 @@ async function printImage(imageBuffer, printerConfig) {
  * Check if a printer is reachable.
  */
 async function checkPrinter(printerConfig) {
-  const printerType = PRINTER_TYPE_MAP[printerConfig.type] || PrinterTypes.EPSON;
-
-  const printer = new ThermalPrinter({
-    type: printerType,
-    interface: printerConfig.interface,
-    options: { timeout: 3000 },
-  });
+  const printer = createPrinter(printerConfig);
 
   try {
     const connected = await printer.isPrinterConnected();
@@ -71,4 +120,4 @@ async function checkPrinter(printerConfig) {
   }
 }
 
-module.exports = { printImage, checkPrinter };
+module.exports = { printHtml, checkPrinter };
