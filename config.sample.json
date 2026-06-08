@@ -1,0 +1,29 @@
+{
+  "_commento": "Esempio completo di config. NON serve compilarlo a mano: le stampanti si configurano dalla dashboard Skip Tap → Stampanti. Questo file documenta i campi supportati.",
+  "port": 9100,
+  "printers": [
+    {
+      "name": "Cucina",
+      "interface": "tcp://192.168.1.100:9100",
+      "brand": "epson",
+      "width": 80,
+      "codepage": "pc858",
+      "openCashDrawer": false
+    },
+    {
+      "name": "Bar",
+      "interface": "printer:EPSON_TM_T20",
+      "brand": "epson",
+      "width": 58,
+      "codepage": "pc858",
+      "openCashDrawer": true
+    }
+  ],
+  "_campi": {
+    "interface": "tcp://IP:9100 (rete LAN/Wi-Fi, consigliato) | printer:NOME (stampante installata nel sistema CUPS/Windows) | /dev/usb/lp0 (device raw)",
+    "brand": "epson | generic | star | tanca | daruma | brother (default epson)",
+    "width": "58 (32 colonne) | 80 (48 colonne) — default 80",
+    "codepage": "pc858 | wpc1252 | iso8859_15 | pc850 | pc437 — default pc858 (€ + accenti)",
+    "openCashDrawer": "true per aprire il cassetto a fine scontrino (se la stampante lo pilota)"
+  }
+}

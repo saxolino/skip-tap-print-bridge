@@ -1,9 +1,12 @@
 const express = require("express");
 const cors = require("cors");
-const { loadConfig, saveConfig } = require("./config");
-const { printHtml, checkPrinter } = require("./printer");
+const { loadConfig, saveConfig, normalizePrinter } = require("./config");
+const { printHtml, printTest, checkPrinter } = require("./printer");
 const { discoverAll } = require("./scanner");
+const { SUPPORTED } = require("./printerProfiles");
+const { systemTransportAvailable } = require("./printerFactory");
 
+const VERSION = "2.0.0";
 const config = loadConfig();
 const app = express();
 
@@ -16,10 +19,19 @@ app.use(express.json({ limit: "5mb" }));
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
-    version: "1.0.0",
+    version: VERSION,
     printers: config.printers.length,
+    systemPrinting: systemTransportAvailable(), // driver USB/CUPS disponibile?
     timestamp: new Date().toISOString(),
   });
+});
+
+// ---------------------------------------------------------------------------
+// GET /capabilities — opzioni di compatibilità che la dashboard può offrire
+// (marche, code page, larghezze + default). Tiene UI e bridge allineati.
+// ---------------------------------------------------------------------------
+app.get("/capabilities", (_req, res) => {
+  res.json({ version: VERSION, ...SUPPORTED, systemPrinting: systemTransportAvailable() });
 });
 
 // ---------------------------------------------------------------------------
@@ -30,7 +42,14 @@ app.get("/printers", async (_req, res) => {
     const results = await Promise.all(
       config.printers.map(async (p) => {
         const status = await checkPrinter(p);
-        return { ...status, interface: p.interface, type: p.type, width: p.width };
+        return {
+          ...status,
+          interface: p.interface,
+          brand: p.brand,
+          width: p.width,
+          codepage: p.codepage,
+          openCashDrawer: p.openCashDrawer,
+        };
       })
     );
     res.json(results);
@@ -93,7 +112,7 @@ app.get("/discover", async (_req, res) => {
 //   or: { name: string, ip: string, type?: string, width?: number } (legacy)
 // ---------------------------------------------------------------------------
 app.post("/configure", (req, res) => {
-  const { name, type = "epson", width = 80 } = req.body;
+  const { name } = req.body;
   // Support both "interface" (new) and "ip" (legacy)
   const iface = req.body.interface || (req.body.ip ? `tcp://${req.body.ip}:9100` : null);
 
@@ -109,7 +128,17 @@ app.post("/configure", (req, res) => {
     });
   }
 
-  const newPrinter = { name, type, interface: iface, width };
+  // Normalizza: accetta brand/codepage/width/openCashDrawer (+ legacy type),
+  // applica i default e scarta i valori non supportati.
+  const newPrinter = normalizePrinter({
+    name,
+    interface: iface,
+    brand: req.body.brand,
+    type: req.body.type,
+    width: req.body.width,
+    codepage: req.body.codepage,
+    openCashDrawer: req.body.openCashDrawer,
+  });
   config.printers.push(newPrinter);
   const saved = saveConfig(config);
 
@@ -187,6 +216,25 @@ app.post("/print", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// POST /print-test/:name — stampa una ricevuta di prova reale sulla stampante
+// (verifica accenti/€, larghezza, marca). La dashboard la usa per il "Test".
+// ---------------------------------------------------------------------------
+app.post("/print-test/:name", async (req, res) => {
+  const name = decodeURIComponent(req.params.name);
+  const printerConfig = config.printers.find((p) => p.name === name);
+  if (!printerConfig) {
+    return res.status(404).json({ success: false, error: `Stampante "${name}" non trovata` });
+  }
+  try {
+    const result = await printTest(printerConfig);
+    if (result.success) res.json({ success: true });
+    else res.status(500).json({ success: false, error: result.error });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Auto-discovery on first boot (empty config)
 // ---------------------------------------------------------------------------
 async function autoDiscoverOnFirstBoot() {
@@ -207,12 +255,7 @@ async function autoDiscoverOnFirstBoot() {
     for (let i = 0; i < networkPrinters.length; i++) {
       const p = networkPrinters[i];
       const name = `Stampante ${added + 1}`;
-      config.printers.push({
-        name,
-        type: "epson",
-        interface: `tcp://${p.ip}:${p.port}`,
-        width: 80,
-      });
+      config.printers.push(normalizePrinter({ name, interface: `tcp://${p.ip}:${p.port}` }));
       console.log(`  ✓ Trovata: ${name} → tcp://${p.ip}:${p.port}`);
       added++;
     }
@@ -220,12 +263,7 @@ async function autoDiscoverOnFirstBoot() {
     // Auto-add USB printers
     for (const p of usbPrinters) {
       const name = p.name || `USB Stampante ${added + 1}`;
-      config.printers.push({
-        name,
-        type: "epson",
-        interface: p.interface,
-        width: 80,
-      });
+      config.printers.push(normalizePrinter({ name, interface: p.interface }));
       console.log(`  ✓ Trovata: ${name} → ${p.interface}`);
       added++;
     }
@@ -251,7 +289,7 @@ const PORT = config.port || 9100;
 app.listen(PORT, async () => {
   console.log("");
   console.log("  ╔══════════════════════════════════════════╗");
-  console.log("  ║   Skip Tap Print Bridge v1.0.0           ║");
+  console.log(`  ║   Skip Tap Print Bridge v${VERSION}           ║`);
   console.log(`  ║   http://localhost:${PORT}                  ║`);
   console.log("  ╚══════════════════════════════════════════╝");
 

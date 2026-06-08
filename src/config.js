@@ -1,7 +1,35 @@
 const fs = require("fs");
 const path = require("path");
+const {
+  SUPPORTED,
+  DEFAULT_BRAND,
+  DEFAULT_CODEPAGE,
+  DEFAULT_WIDTH_MM,
+} = require("./printerProfiles");
 
 let loadedFrom = null;
+
+/**
+ * Normalizza una config stampante riempiendo i campi nuovi (brand, codepage,
+ * width, openCashDrawer) con default sensati e retro-compatibilità: le vecchie
+ * config hanno solo `type` + `width`. Valori non supportati → default.
+ */
+function normalizePrinter(p) {
+  const brandRaw = String(p.brand || p.type || DEFAULT_BRAND).toLowerCase();
+  const brand = SUPPORTED.brands.includes(brandRaw) ? brandRaw : DEFAULT_BRAND;
+  const widthMm = SUPPORTED.widths.includes(Number(p.width)) ? Number(p.width) : DEFAULT_WIDTH_MM;
+  const codepageRaw = String(p.codepage || DEFAULT_CODEPAGE).toLowerCase();
+  const codepage = SUPPORTED.codepages.includes(codepageRaw) ? codepageRaw : DEFAULT_CODEPAGE;
+  return {
+    name: String(p.name || "Stampante"),
+    interface: String(p.interface || ""),
+    brand,
+    type: brand, // retro-compat: alcuni consumer leggono ancora `type`
+    width: widthMm,
+    codepage,
+    openCashDrawer: p.openCashDrawer === true,
+  };
+}
 
 /**
  * Load config.json from:
@@ -23,6 +51,7 @@ function loadConfig() {
       try {
         const raw = fs.readFileSync(configPath, "utf-8");
         const config = JSON.parse(raw);
+        config.printers = Array.isArray(config.printers) ? config.printers.map(normalizePrinter) : [];
         loadedFrom = configPath;
         console.log(`[Config] Loaded from ${configPath}`);
         return config;
@@ -63,4 +92,4 @@ function saveConfig(config) {
   }
 }
 
-module.exports = { loadConfig, saveConfig };
+module.exports = { loadConfig, saveConfig, normalizePrinter };
