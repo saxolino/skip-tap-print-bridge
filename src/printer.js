@@ -1,123 +1,129 @@
-const {
-  ThermalPrinter,
-  PrinterTypes,
-} = require("node-thermal-printer");
+/**
+ * printer — orchestrazione della stampa: connessione, rendering, taglio,
+ * cassetto, retry. La compatibilità (marca/codepage/larghezza/trasporto) vive
+ * in printerFactory+printerProfiles; il rendering in escposRender. Qui resta
+ * solo il "come eseguire un job in modo robusto".
+ */
+
+const { createPrinter, systemTransportAvailable } = require("./printerFactory");
 const { parseReceiptHtml } = require("./renderer");
+const { renderBlocks } = require("./escposRender");
 
-/**
- * Map config type string to node-thermal-printer PrinterTypes
- */
-const PRINTER_TYPE_MAP = {
-  epson: PrinterTypes.EPSON,
-  star: PrinterTypes.STAR,
-  tanca: PrinterTypes.TANCA,
-  daruma: PrinterTypes.DARUMA,
-  brother: PrinterTypes.BROTHER,
-};
+const PRINT_RETRIES = 2; // tentativi totali su errore di esecuzione (blip rete)
+const RETRY_DELAY_MS = 400;
 
-/**
- * Create a ThermalPrinter instance from config.
- */
-function createPrinter(printerConfig) {
-  const printerType = PRINTER_TYPE_MAP[printerConfig.type] || PrinterTypes.EPSON;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  return new ThermalPrinter({
-    type: printerType,
-    interface: printerConfig.interface,
-    width: printerConfig.width === 58 ? 32 : 48, // characters: 58mm=32, 80mm=48
-    options: {
-      timeout: 5000,
-    },
-  });
+/** Verifica preliminare comune (connessione + driver per il path di sistema). */
+async function ensureReachable(printer, transport, cfg) {
+  if (transport === "system" && !systemTransportAvailable()) {
+    return `Stampante di sistema "${cfg.name}" non pilotabile: driver di stampa non installato sul bridge. Usa la stampante in rete (porta 9100).`;
+  }
+  // isPrinterConnected può lanciare un boolean `false` (non un Error) sul path
+  // di sistema → niente `.message`. Lo normalizziamo a "non raggiungibile".
+  let connected = false;
+  try {
+    connected = await printer.isPrinterConnected();
+  } catch {
+    connected = false;
+  }
+  if (!connected) {
+    return `Stampante "${cfg.name}" non raggiungibile (${cfg.interface}).`;
+  }
+  return null;
+}
+
+/** Aggiunge taglio + eventuale apertura cassetto e finalizza con retry. */
+async function executeWithRetry(printer, cfg) {
+  let lastErr;
+  for (let attempt = 1; attempt <= PRINT_RETRIES; attempt++) {
+    try {
+      await printer.execute();
+      return { success: true };
+    } catch (err) {
+      lastErr = err;
+      console.error(`[Printer] Tentativo ${attempt}/${PRINT_RETRIES} fallito su "${cfg.name}": ${err.message}`);
+      if (attempt < PRINT_RETRIES) await sleep(RETRY_DELAY_MS);
+    }
+  }
+  return { success: false, error: lastErr ? lastErr.message : "Errore di stampa" };
 }
 
 /**
- * Print HTML receipt to a thermal printer.
- * Parses HTML → ESC/POS text commands (no Puppeteer needed).
- *
- * @param {string} html - HTML receipt content
- * @param {object} printerConfig - { name, type, interface, width }
- * @returns {Promise<{ success: boolean, error?: string }>}
+ * Stampa uno scontrino HTML.
+ * @param {string} html
+ * @param {object} cfg - { name, brand|type, interface, width, codepage, openCashDrawer }
  */
-async function printHtml(html, printerConfig) {
-  const printer = createPrinter(printerConfig);
-
+async function printHtml(html, cfg) {
   try {
-    const isConnected = await printer.isPrinterConnected();
-    if (!isConnected) {
-      return {
-        success: false,
-        error: `Stampante "${printerConfig.name}" non raggiungibile (${printerConfig.interface})`,
-      };
-    }
+    // createPrinter dentro al try: per il path di sistema senza driver lancia
+    // sincrono ("No driver set!") e vogliamo il messaggio chiaro, non l'opaco.
+    const { printer, transport } = createPrinter(cfg);
+    const unreachable = await ensureReachable(printer, transport, cfg);
+    if (unreachable) return { success: false, error: unreachable };
 
-    // Parse HTML into structured blocks
-    const blocks = parseReceiptHtml(html);
-
-    for (const block of blocks) {
-      if (block.separator) {
-        printer.drawLine();
-        continue;
-      }
-
-      // Alignment
-      if (block.align === "center") {
-        printer.alignCenter();
-      } else if (block.align === "right") {
-        printer.alignRight();
-      } else {
-        printer.alignLeft();
-      }
-
-      // Size
-      if (block.size === "large") {
-        printer.setTextDoubleHeight();
-        printer.setTextDoubleWidth();
-      } else {
-        printer.setTextNormal();
-      }
-
-      // Bold
-      if (block.bold) {
-        printer.bold(true);
-      }
-
-      printer.println(block.text);
-
-      // Reset
-      if (block.bold) {
-        printer.bold(false);
-      }
-      if (block.size === "large") {
-        printer.setTextNormal();
-      }
-    }
-
-    printer.alignLeft();
+    renderBlocks(printer, parseReceiptHtml(html));
     printer.newLine();
-    printer.cut();
-    await printer.execute();
 
-    console.log(`[Printer] Printed to "${printerConfig.name}" (${printerConfig.interface})`);
-    return { success: true };
+    if (cfg.openCashDrawer) {
+      try { printer.openCashDrawer(); } catch { /* non supportato: ignora */ }
+    }
+
+    printer.cut();
+
+    const result = await executeWithRetry(printer, cfg);
+    if (result.success) {
+      console.log(`[Printer] Stampato su "${cfg.name}" (${cfg.interface}) [${transport}]`);
+    }
+    return result;
   } catch (err) {
-    console.error(`[Printer] Error printing to "${printerConfig.name}":`, err.message);
+    console.error(`[Printer] Errore su "${cfg.name}": ${err.message}`);
     return { success: false, error: err.message };
   }
 }
 
-/**
- * Check if a printer is reachable.
- */
-async function checkPrinter(printerConfig) {
-  const printer = createPrinter(printerConfig);
-
+/** Stampa di prova reale (così la dashboard testa la stampante, non il browser). */
+async function printTest(cfg) {
   try {
-    const connected = await printer.isPrinterConnected();
-    return { name: printerConfig.name, status: connected ? "online" : "offline" };
-  } catch {
-    return { name: printerConfig.name, status: "offline" };
+    const { printer, transport } = createPrinter(cfg);
+    const unreachable = await ensureReachable(printer, transport, cfg);
+    if (unreachable) return { success: false, error: unreachable };
+
+    printer.alignCenter();
+    printer.setTextDoubleHeight();
+    printer.setTextDoubleWidth();
+    printer.bold(true);
+    printer.println("SKIP TAP");
+    printer.setTextNormal();
+    printer.bold(false);
+    printer.println("Stampa di prova");
+    printer.drawLine();
+    printer.alignLeft();
+    printer.leftRight(cfg.name || "Stampante", "OK");
+    printer.leftRight("Accenti", "àèéìòù €");
+    printer.leftRight("Larghezza", `${cfg.width || 80}mm`);
+    printer.leftRight("Marca", String(cfg.brand || cfg.type || "epson"));
+    printer.drawLine();
+    printer.alignCenter();
+    printer.println(new Date().toLocaleString("it-IT"));
+    printer.newLine();
+    printer.cut();
+
+    return executeWithRetry(printer, cfg);
+  } catch (err) {
+    return { success: false, error: err.message };
   }
 }
 
-module.exports = { printHtml, checkPrinter };
+/** Stato di raggiungibilità di una stampante. */
+async function checkPrinter(cfg) {
+  try {
+    const { printer } = createPrinter(cfg);
+    const connected = await printer.isPrinterConnected();
+    return { name: cfg.name, status: connected ? "online" : "offline" };
+  } catch {
+    return { name: cfg.name, status: "offline" };
+  }
+}
+
+module.exports = { printHtml, printTest, checkPrinter };
