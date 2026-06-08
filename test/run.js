@@ -42,6 +42,15 @@ test("parseReceiptHtml: <hr> → separator", () => {
   assert.ok(blocks.some((b) => b.separator === true));
 });
 
+// --- void tag stile JSX/XHTML: <hr /> e <br /> (con spazio) ---
+test("parseReceiptHtml: <hr /> e <br /> (con spazio) gestiti", () => {
+  const hr = parseReceiptHtml("<body><p>a</p><hr /><p>b</p></body>");
+  assert.ok(hr.some((b) => b.separator === true), "<hr /> deve dare separator");
+  const br = parseReceiptHtml("<body>riga1<br />riga2</body>");
+  assert.ok(br.some((b) => b.text === "riga1"), "<br /> non deve perdere il testo");
+  assert.ok(br.some((b) => b.text === "riga2"));
+});
+
 // --- QR via data-qr ---
 test("parseReceiptHtml: data-qr → blocco qr", () => {
   const blocks = parseReceiptHtml('<body><div data-qr="https://skiptap.com/x">QR</div></body>');

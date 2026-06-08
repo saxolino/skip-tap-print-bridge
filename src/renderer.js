@@ -118,12 +118,15 @@ function parseReceiptHtml(html) {
   };
 
   for (const token of tokens) {
-    const lower = token.toLowerCase().trim();
+    // Normalizza la chiusura void: `<hr />` / `<br />` (con spazio, stile JSX/
+    // XHTML) → `<hr>` / `<br>`, altrimenti i confronti esatti li scartavano e
+    // si perdeva l'a-capo / il separatore.
+    const lower = token.toLowerCase().trim().replace(/\s*\/\s*>$/, ">");
 
-    if (lower === "<hr>" || lower === "<hr/>") {
+    if (lower === "<hr>") {
       emitText();
       blocks.push({ separator: true });
-    } else if (lower === "<br>" || lower === "<br/>") {
+    } else if (lower === "<br>") {
       emitText();
     } else if (lower.startsWith("<h1")) {
       emitText(); bold = true; size = "large"; align = "center";

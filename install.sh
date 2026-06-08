@@ -134,7 +134,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=$INSTALL_DIR
-ExecStart=$NODE_BIN $INSTALL_DIR/src/server.js
+ExecStart="$NODE_BIN" "$INSTALL_DIR/src/server.js"
 Restart=always
 RestartSec=5
 

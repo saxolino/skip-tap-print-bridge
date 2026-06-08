@@ -286,7 +286,10 @@ async function autoDiscoverOnFirstBoot() {
 // ---------------------------------------------------------------------------
 const PORT = config.port || 9100;
 
-app.listen(PORT, async () => {
+// Bind SOLO su localhost: il bridge e la dashboard girano sullo stesso PC.
+// Senza host Express ascolterebbe su 0.0.0.0 → qualunque device in LAN potrebbe
+// stampare o aprire il cassetto. 127.0.0.1 chiude l'esposizione.
+app.listen(PORT, "127.0.0.1", async () => {
   console.log("");
   console.log("  ╔══════════════════════════════════════════╗");
   console.log(`  ║   Skip Tap Print Bridge v${VERSION}           ║`);

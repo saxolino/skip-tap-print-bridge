@@ -19,7 +19,14 @@ async function ensureReachable(printer, transport, cfg) {
   if (transport === "system" && !systemTransportAvailable()) {
     return `Stampante di sistema "${cfg.name}" non pilotabile: driver di stampa non installato sul bridge. Usa la stampante in rete (porta 9100).`;
   }
-  const connected = await printer.isPrinterConnected();
+  // isPrinterConnected può lanciare un boolean `false` (non un Error) sul path
+  // di sistema → niente `.message`. Lo normalizziamo a "non raggiungibile".
+  let connected = false;
+  try {
+    connected = await printer.isPrinterConnected();
+  } catch {
+    connected = false;
+  }
   if (!connected) {
     return `Stampante "${cfg.name}" non raggiungibile (${cfg.interface}).`;
   }
@@ -48,8 +55,10 @@ async function executeWithRetry(printer, cfg) {
  * @param {object} cfg - { name, brand|type, interface, width, codepage, openCashDrawer }
  */
 async function printHtml(html, cfg) {
-  const { printer, transport } = createPrinter(cfg);
   try {
+    // createPrinter dentro al try: per il path di sistema senza driver lancia
+    // sincrono ("No driver set!") e vogliamo il messaggio chiaro, non l'opaco.
+    const { printer, transport } = createPrinter(cfg);
     const unreachable = await ensureReachable(printer, transport, cfg);
     if (unreachable) return { success: false, error: unreachable };
 
@@ -75,8 +84,8 @@ async function printHtml(html, cfg) {
 
 /** Stampa di prova reale (così la dashboard testa la stampante, non il browser). */
 async function printTest(cfg) {
-  const { printer, transport } = createPrinter(cfg);
   try {
+    const { printer, transport } = createPrinter(cfg);
     const unreachable = await ensureReachable(printer, transport, cfg);
     if (unreachable) return { success: false, error: unreachable };
 
