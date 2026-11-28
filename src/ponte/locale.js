@@ -12,6 +12,7 @@
  *   "codiceAbbinamento": "K7PQ2M9X", // lo crea il ponte: la dashboard lo chiede per collegare una stampante
  *   "serverAmmessi": [],           // altri server Skip Tap oltre a quello di produzione (prove)
  *   "originiDashboard": [],        // altri siti della dashboard oltre a skiptap.com
+ *   "mac": { "Cucina": "00:11:62:0a:0b:0c" }, // li impara il ponte: per ritrovare chi cambia indirizzo
  *   "fiscale": {
  *     "attivo": false,             // VERO solo dopo la prova sul posto (vedi README)
  *     "driver": "custom-xml",
@@ -116,6 +117,11 @@ function normalizzaLocale(dati) {
     serverAmmessi: ammessi.filter((h) => !SERVER_SKIPTAP.includes(h)),
     originiDashboard: [...new Set(originiExtra)],
     codiceAbbinamento: typeof d.codiceAbbinamento === "string" && CODICE_ABBINAMENTO_RE.test(d.codiceAbbinamento) ? d.codiceAbbinamento : null,
+    // MAC delle stampanti delle comande (nome → MAC): per ritrovarle se cambiano indirizzo.
+    mac:
+      d.mac && typeof d.mac === "object" && !Array.isArray(d.mac)
+        ? Object.fromEntries(Object.entries(d.mac).filter(([k, v]) => typeof k === "string" && typeof v === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(v)))
+        : {},
     fiscale: {
       attivo: f.attivo === true,
       driver: typeof f.driver === "string" && f.driver ? f.driver : FISCALE_VUOTO.driver,

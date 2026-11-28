@@ -8,6 +8,11 @@ const { systemTransportAvailable } = require("./printerFactory");
 const { avviaPonte } = require("./ponte/avvio");
 const { rotteSkipTap, asincrono } = require("./ponte/rotte");
 const { proteggiProcesso } = require("./ponte/processo");
+const { creaScoperta } = require("./scoperta/avvio");
+const { cercaInRete } = require("./scoperta/rete");
+const { riconosciFiscale } = require("./scoperta/fiscale");
+const { tabellaArp } = require("./scoperta/arp");
+const { creaClienteSkipTap } = require("./ponte/skiptap");
 
 const VERSION = "2.1.0";
 const config = loadConfig();
@@ -260,7 +265,26 @@ function accendiPonte() {
     });
   } catch (err) {
     console.error(`[Ponte] non acceso: ${err.message}`);
+    return;
   }
+
+  // Scoperta: ritrova le stampanti che hanno cambiato indirizzo e lo dice al
+  // server (subito, poi ogni minuto si guarda se serve; vedi scoperta/avvio.js).
+  const scoperta = creaScoperta({
+    ponte,
+    config,
+    salvaConfig: saveConfig,
+    cerca: () => cercaInRete(),
+    riconosci: (ip) => riconosciFiscale(ip, { porta: ponte.leggiLocale().fiscale.porta }),
+    arp: tabellaArp,
+    raggiungibile: (cfg) => isReachable(cfg),
+    server: creaClienteSkipTap(),
+    versione: VERSION,
+  });
+  scoperta.giro();
+  setInterval(() => {
+    scoperta.controlla();
+  }, 60 * 1000).unref();
 }
 
 // ---------------------------------------------------------------------------
@@ -280,9 +304,15 @@ async function autoDiscoverOnFirstBoot() {
 
     let added = 0;
 
-    // Auto-add network printers
+    // Auto-add network printers (non le fiscali: anche loro possono avere la
+    // 9100 aperta, ma le comande non vanno lì; le usa il ciclo fiscale).
     for (let i = 0; i < networkPrinters.length; i++) {
       const p = networkPrinters[i];
+      const fiscale = await riconosciFiscale(p.ip, { attesaMs: 1500 }).catch(() => null);
+      if (fiscale) {
+        console.log(`  · ${p.ip}: stampante fiscale (${fiscale.modello}), non la uso per le comande`);
+        continue;
+      }
       const name = `Stampante ${added + 1}`;
       config.printers.push(normalizePrinter({ name, interface: `tcp://${p.ip}:${p.port}` }));
       console.log(`  ✓ Trovata: ${name} → tcp://${p.ip}:${p.port}`);
