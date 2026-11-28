@@ -144,6 +144,30 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
     annota({ tipo: "scontrino", id: lavoro.id, presa: lavoro.presa, esito });
   }
 
+  /**
+   * «Prova senza stampare» dalla cassa: solo domande che non stampano niente
+   * (stato, matricola, ultimo documento). Pronta = fatto, col riassunto; ogni
+   * altra cosa = rifiutato col motivo, così la cassa lo dice subito.
+   */
+  async function provaSenzaStampare() {
+    if (!driver) return { esito: "rifiutato", motivo: "non_risponde", dettaglio: "Stampante fiscale non trovata in rete (locale.json → fiscale.indirizzo)" };
+    const s = await driver.stato();
+    fotografia = { stato: s.stato, dettaglio: s.dettaglio || null, quando: ora(), data: s.data || null };
+    if (s.stato !== "pronta") {
+      const motivo = ["carta_finita", "occupata", "non_risponde"].includes(s.stato) ? s.stato : "rifiutato";
+      return { esito: "rifiutato", motivo, dettaglio: `Stampante fiscale: ${s.dettaglio || s.stato}` };
+    }
+    const info = await driver.informazioni();
+    const c = await driver.contatori();
+    const matricola = info.ok && info.matricola ? ` · matricola …${String(info.matricola).slice(-4)}` : "";
+    const ultimo = c.ok ? `ultimo documento ${c.z}/${c.numero}` : "ultimo documento NON leggibile: senza, il ponte non stampa";
+    return {
+      esito: "fatto",
+      risultato: s.data ? { data: s.data } : {},
+      dettaglio: `Stampante fiscale pronta${matricola} · ${ultimo}${acceso() ? "" : " · fiscale ancora spenta nel ponte"}`.slice(0, 300),
+    };
+  }
+
   async function leggiContatori() {
     let c = await driver.contatori();
     for (let i = 1; !c.ok && i < (profilo.letturePerVerifica || 3); i++) {
@@ -202,7 +226,9 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
           cambioConfermato = null;
         }
         const l = r.dati.lavoro;
-        if (!l || !acceso()) {
+        // La prova senza stampare («stato») si fa anche a fiscale spenta: serve proprio prima di accenderla.
+        const prova = l && l.tipo === "comando" && l.comando === "stato";
+        if (!l || (!acceso() && !prova)) {
           evento("NIENTE");
           return acceso() && r.dati.cassa !== false ? T.intervallo : T.spento;
         }
@@ -363,6 +389,11 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
 
       case "eseguo": {
         const dati = lavoro.dati || {};
+        if (lavoro.comando === "stato") {
+          annota({ tipo: "comando", id: lavoro.id, presa: lavoro.presa, esito: await provaSenzaStampare() });
+          evento("FINITO");
+          return 0;
+        }
         let e;
         if (lavoro.comando === "cassetto") e = await driver.apriCassetto();
         else if (lavoro.comando === "preconto") e = await driver.preconto(dati.titolo, Array.isArray(dati.righe) ? dati.righe : [], Number(dati.totale_cent) || 0);

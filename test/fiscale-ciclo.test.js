@@ -55,7 +55,14 @@ function serverFinto(orologio) {
       if (indirizzo !== INDIRIZZO) return { tipo: "non_autorizzato" };
       const ora = orologio.ora();
       if (azione === "lavoro") {
-        if (!corpo.fiscale_attivo) return { tipo: "ok", dati: { cassa: true, lavoro: null } };
+        if (!corpo.fiscale_attivo) {
+          // Come cassa_ponte_lavoro: a fiscale spenta solo la prova senza stampare.
+          const p = comandi.find((x) => x.stato === "in_coda" && x.tipo === "stato");
+          if (!p) return { tipo: "ok", dati: { cassa: true, lavoro: null } };
+          p.stato = "in_corso";
+          p.presa = randomUUID();
+          return { tipo: "ok", dati: { cassa: true, lavoro: { tipo: "comando", id: p.id, presa: p.presa, comando: "stato", dati: {} } } };
+        }
         const inCoda = righe.filter((r) => r.stato === "pagato" && ["da_stampare", "in_coda"].includes(r.scontrino));
         const incerta = inCoda.find((r) => r.incerto);
         // Una presa viva non si ridà mai (come cassa_ponte_lavoro): uno scontrino in volo per volta.
@@ -119,6 +126,7 @@ function serverFinto(orologio) {
         const e = corpo.esito;
         c.stato = e.esito === "fatto" ? "fatto" : e.esito === "non_fatto" ? "in_coda" : "errore";
         c.risultato = e.risultato || null;
+        c.dettaglio = e.dettaglio || null;
         c.presa = null;
         return { tipo: "ok", dati: { risultato: "registrato" } };
       }
@@ -388,4 +396,45 @@ test("il server risponde «da_verificare» al segno: niente stampa, esito incert
   } finally {
     await t.ferma();
   }
+});
+
+test("prova senza stampare («stato»): anche a fiscale spenta, solo domande, il riassunto alla cassa", async () => {
+  const t = await prepara({ attivo: false });
+  try {
+    const p = t.server.comando("stato");
+    await t.finche(() => p.stato === "fatto");
+    assert.match(p.dettaglio, /pronta · matricola …2345 · ultimo documento 12\/33 · fiscale ancora spenta/);
+    assert.deepStrictEqual(p.risultato, { data: "2026-11-28" });
+    assert.ok(t.finta.stato.richieste.every((x) => /queryPrinterStatus|getInfo|getVatTotalsOnDemand/.test(x)), "niente che stampa");
+    assert.strictEqual(t.finta.stato.documenti.length, 0);
+    assert.strictEqual(t.finta.stato.preconti + t.finta.stato.cassetti, 0);
+  } finally {
+    await t.ferma();
+  }
+});
+
+test("prova senza stampare: carta finita o ultimo documento illeggibile si dicono; senza stampante, errore chiaro", async () => {
+  const t = await prepara({ finta: { senzaUltimoDocumento: true } });
+  try {
+    const a = t.server.comando("stato");
+    await t.finche(() => a.stato === "fatto");
+    assert.match(a.dettaglio, /ultimo documento NON leggibile/);
+    t.finta.stato.carta = false;
+    const b = t.server.comando("stato");
+    await t.finche(() => b.stato === "errore");
+    assert.match(b.dettaglio, /Carta finita/);
+  } finally {
+    await t.ferma();
+  }
+  const orologio = orologioFinto();
+  const srv = serverFinto(orologio);
+  const ciclo = creaCicloFiscale({
+    indirizzo: INDIRIZZO, driver: null, attivo: false, profilo: PROFILO, server: srv,
+    giornale: creaGiornale(path.join(cartellaProvvisoria("prova"), "g.json"), { ora: orologio.ora }),
+    dormi: orologio.dormi, ora: orologio.ora, log: silenzio,
+  });
+  const c = srv.comando("stato");
+  for (let i = 0; i < 6 && c.stato !== "errore"; i++) orologio.avanza(await ciclo.passo());
+  assert.strictEqual(c.stato, "errore");
+  assert.match(c.dettaglio, /non trovata in rete/);
 });
