@@ -85,17 +85,35 @@ da solo le stampanti in rete e USB e le pre-configura.
 | POST   | `/print-test/:name`   | Stampa una ricevuta di prova (accenti, €, larghezza, marca). |
 | GET    | `/skiptap`            | Stato dei cicli (comande e fiscale); i codici non si mostrano mai. |
 | POST   | `/skiptap`            | Collega una stampante alla sua coda: `{ stampante, indirizzo, sostituisci? }`, intestazione `X-Codice-Ponte`. |
+| GET    | `/collega`            | Pagina per collegare una stampante col codice breve dell'admin (solo da questo PC). |
+| POST   | `/collega`            | `{ stampante, codice, sostituisci? }`: scambia il codice e collega (solo dalla pagina). |
 | DELETE | `/skiptap/:stampante` | Scollega (stessa intestazione). |
 
 ## Coda Skip Tap (comande)
 
 1. Nell'admin Skip Tap → Stampanti: «Aggiungi stampante», tipo **Stampante su un PC**, poi
-   «Collega» e copia l'indirizzo (`https://…supabase.co/functions/v1/print-cloud/<codice>`).
-2. Sul PC del ponte: `POST http://localhost:9100/skiptap` con
-   `{ "stampante": "Cucina", "indirizzo": "<indirizzo copiato>" }` e l'intestazione
-   `X-Codice-Ponte: <codice>`. Il codice (8 caratteri) il ponte lo scrive nel registro al suo
-   avvio e lo tiene in `locale.json`.
+   «Collega»: compare un **codice di 10 caratteri** («K7Q2 M9XD 3P», senza 0/O/1/I/L), che
+   vale 10 minuti e una volta sola.
+2. Sul PC del ponte apri **http://localhost:9100/collega**, scegli la stampante e scrivi il
+   codice (minuscolo o maiuscolo, con o senza spazi). Se il ponte è partito a mano in una
+   finestra (il file .bat su Windows, `start.sh`) e nessuna stampante è collegata, il codice
+   lo chiede anche lì. Il ponte lo scambia con la edge `stampanti-abbina` e salva l'indirizzo
+   di sempre in `locale.json`.
 3. Da lì il ponte chiede ogni 3 secondi le comande di quella stampante, le stampa e conferma.
+
+Il modo di prima resta: copiare l'indirizzo lungo dall'admin («Usa l'indirizzo lungo») e
+mandarlo con `POST http://localhost:9100/skiptap` `{ "stampante": "Cucina", "indirizzo": "…" }`
+e l'intestazione `X-Codice-Ponte: <codice del ponte>` (8 caratteri, scritto nel registro al suo
+avvio e in `locale.json`).
+
+La pagina `/collega` risponde solo a sé stessa su questo PC: Host `localhost` o `127.0.0.1`
+(un sito che si fa risolvere su 127.0.0.1 riceve 403) e, dal browser, Origin uguale a quella
+della pagina (la guardia lascia passare l'origine propria solo lì; un altro sito, anche la
+dashboard, riceve 403). Non chiede il codice del ponte: la prova è il codice breve dell'admin.
+Prima di spendere il codice controlla da qui stampante, «Sostituisci il collegamento di prima»
+e forma; manda UNA richiesta (se la risposta si perde: «Nuovo codice» nell'admin); accetta solo
+un indirizzo di un server Skip Tap; dopo 5 codici sbagliati aspetta un minuto (il server conta
+anche per rete e per codice: 5 sbagliati sullo stesso codice lo annullano).
 
 Protezioni delle rotte `/skiptap`: rispondono solo ai siti della dashboard (`skiptap.com`, altri
 in `locale.json` → `originiDashboard`), accettano solo il server Skip Tap di produzione (altri in
@@ -194,7 +212,8 @@ Architettura dei moduli (niente monoliti):
 - `scanner.js`         — discovery rete + stampanti di sistema.
 - `config.js`          — load/save + normalizzazione config.
 - `server.js`          — API HTTP.
-- `ponte/`             — coda Skip Tap: avvio, giornale su disco, `locale.json`, cliente HTTP, rotte `/skiptap`.
+- `ponte/`             — coda Skip Tap: avvio, giornale su disco, `locale.json`, cliente HTTP, rotte `/skiptap`,
+  pagina `/collega` e codice breve (`abbina.js`, `paginaCollega.js`, `primoAvvio.js`).
 - `comande/`           — ciclo delle comande e traduzione dei blocchi del server.
 - `fiscale/`           — ciclo fiscale, verifica dopo una risposta persa, driver (`custom/`: profilo, XML, trasporto).
 - `scoperta/`          — ricerca in rete, riconoscimento delle fiscali, ARP, stampanti ritrovate.

@@ -33,6 +33,20 @@ function asincrono(fn, log = console) {
   };
 }
 
+const HOST_LOCALE_RE = /^(localhost|127\.0\.0\.1):\d{1,5}$/;
+
+/**
+ * La richiesta viene dalla pagina del ponte (/collega), aperta su questo PC?
+ * Host localhost o 127.0.0.1 (niente DNS rebinding) e, dal browser, Origin
+ * esattamente http://<stesso Host>. Senza Origin: un programma di questo PC.
+ */
+function daQuestaPagina(req) {
+  const host = String(req.get("Host") || "").toLowerCase();
+  if (!HOST_LOCALE_RE.test(host)) return false;
+  const origine = req.get("Origin");
+  return !origine || origine === `http://${host}`;
+}
+
 function stessoCodice(dato, atteso) {
   const a = Buffer.from(String(dato || ""));
   const b = Buffer.from(String(atteso || ""));
@@ -57,6 +71,9 @@ function creaGuardia({ ponte, log = console, ora = Date.now }) {
   return {
     origine(req, res, next) {
       const origine = req.get("Origin");
+      // La pagina del ponte (/collega) parla solo con sé stessa: la sua origine
+      // è ammessa SOLO lì, e lì non si mandano intestazioni CORS (non servono).
+      if (req.path === "/collega" && origine && daQuestaPagina(req)) return next();
       if (origine) {
         const p = ponte();
         const ammesse = originiAmmesse(p ? p.leggiLocale() : null);
@@ -168,4 +185,4 @@ function rotteSkipTap({ ponte, stampanti, guardia, log = console, ora = Date.now
   return router;
 }
 
-module.exports = { rotteSkipTap, creaGuardia, asincrono };
+module.exports = { rotteSkipTap, creaGuardia, asincrono, daQuestaPagina };

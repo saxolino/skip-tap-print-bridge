@@ -12,6 +12,8 @@ const { riconosciFiscale } = require("./scoperta/fiscale");
 const { tabellaArp } = require("./scoperta/arp");
 const { creaClienteSkipTap } = require("./ponte/skiptap");
 const { statoCartaPerCfg } = require("./comande/statoCarta");
+const { creaAbbina, creaScambio } = require("./ponte/abbina");
+const { chiediCodiceAlPrimoAvvio } = require("./ponte/primoAvvio");
 
 const VERSION = "2.1.0";
 const config = loadConfig();
@@ -20,9 +22,14 @@ let ponte = null;
 // Errori mai gestiti: scritti, il ponte resta acceso (vedi ponte/processo.js).
 proteggiProcesso(process);
 
+// Collegare una stampante col codice breve dell'admin: dalla pagina
+// /collega e, al primo avvio in una finestra, dal terminale (ponte/abbina.js).
+const collegaConCodice = creaAbbina({ ponte: () => ponte, stampanti: () => config.printers, scambia: creaScambio() });
+
 // Tutte le rotte locali, con la guardia (solo la dashboard Skip Tap; codice del
 // ponte per i cambi): vedi app.js.
 const app = creaApp({
+  collegaConCodice,
   config,
   saveConfig,
   normalizePrinter,
@@ -159,6 +166,25 @@ app.listen(PORT, "127.0.0.1", async () => {
 
   // Coda Skip Tap: comande dal server e scontrini fiscali.
   accendiPonte();
+
+  // Nessuna stampante collegata a Skip Tap: dove si fa (e, in una finestra, si chiede qui).
+  const indirizzoPagina = `http://localhost:${PORT}/collega`;
+  const nessunaCollegata = ponte && ponte.leggiLocale().comande.length === 0;
+  if (nessunaCollegata) console.log(`  Per collegare una stampante a Skip Tap apri ${indirizzoPagina}\n`);
+  if (nessunaCollegata && process.stdin.isTTY && config.printers.length > 0) {
+    const readline = require("readline");
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.on("SIGINT", () => process.exit(0)); // Ctrl+C chiude il ponte come sempre
+    chiediCodiceAlPrimoAvvio({
+      domanda: (t) => new Promise((r) => rl.question(t, r)),
+      scrivi: (t) => console.log(t),
+      stampanti: () => config.printers,
+      collegaConCodice,
+      indirizzoPagina,
+    })
+      .catch((err) => console.error(`[Ponte] collegamento dal terminale: ${err.message}`))
+      .finally(() => rl.close());
+  }
 });
 
 // Graceful shutdown

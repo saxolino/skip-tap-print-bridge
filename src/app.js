@@ -9,6 +9,8 @@
  *   il cassetto o cambiare le stampanti);
  * - le rotte che cambiano le impostazioni o cercano in rete chiedono anche il
  *   codice del ponte (X-Codice-Ponte): /configure, /discover, /skiptap.
+ * /collega (pagina del ponte, col codice breve dell'admin) accetta solo sé
+ * stessa: Host localhost/127.0.0.1 e Origin uguale (ponte/paginaCollega.js).
  * Le rotte che il sito usa oggi (src/services/printService.ts di skip-tap-flow:
  * /health, /printers, /print, /print-test/:name) vogliono solo l'origine
  * della dashboard, perché il sito non manda il codice.
@@ -16,6 +18,8 @@
 
 const express = require("express");
 const { rotteSkipTap, creaGuardia, asincrono } = require("./ponte/rotte");
+const { rotteCollega } = require("./ponte/paginaCollega");
+const { creaAbbina, creaScambio } = require("./ponte/abbina");
 
 /**
  * @param {{ config: { printers: object[] }, saveConfig: Function, normalizePrinter: Function, ponte: () => any,
@@ -31,6 +35,10 @@ function creaApp(d) {
 
   app.use(guardia.origine);
   app.use(rotteSkipTap({ ponte: d.ponte, stampanti: () => config.printers, guardia, log }));
+  // Pagina per collegare una stampante col codice breve dell'admin (vedi ponte/paginaCollega.js).
+  const collegaConCodice = d.collegaConCodice ||
+    creaAbbina({ ponte: d.ponte, stampanti: () => config.printers, scambia: d.scambia || creaScambio(), log, ora: d.ora });
+  app.use(rotteCollega({ ponte: d.ponte, stampanti: () => config.printers, collegaConCodice, log }));
   app.use(express.json({ limit: "5mb" }));
 
   app.get("/health", (_req, res) => {

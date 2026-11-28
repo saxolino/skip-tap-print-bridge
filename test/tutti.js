@@ -10,3 +10,4 @@ require("./fiscale-ciclo.test");
 require("./scoperta.test");
 require("./app.test");
 require("./statoCarta.test");
+require("./abbina.test");
