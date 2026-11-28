@@ -5,3 +5,5 @@
  */
 require("./comande.test");
 require("./rotte.test");
+require("./fiscale-driver.test");
+require("./fiscale-ciclo.test");

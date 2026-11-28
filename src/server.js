@@ -255,6 +255,7 @@ function accendiPonte() {
       config,
       cartella: configDir(),
       stampa: (blocchi, cfg) => printBlocks(blocchi, cfg),
+      versione: VERSION,
       raggiungibile: (cfg) => isReachable(cfg),
     });
   } catch (err) {

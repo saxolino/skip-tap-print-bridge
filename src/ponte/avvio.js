@@ -12,8 +12,10 @@ const path = require("path");
 const { creaGiornale } = require("./giornale");
 const { creaClienteSkipTap } = require("./skiptap");
 const { giraCiclo, dormi } = require("./tempo");
-const { leggiLocale, salvaLocale, percorsoLocale, indirizzoNascosto, nuovoCodiceAbbinamento } = require("./locale");
+const { leggiLocale, salvaLocale, percorsoLocale, indirizzoNascosto, nuovoCodiceAbbinamento, indirizzoCassaPonte } = require("./locale");
 const { creaCicloComande } = require("../comande/ciclo");
+const { creaCicloFiscale } = require("../fiscale/ciclo");
+const { creaDriverFiscale, profiloFiscale } = require("../fiscale/driver");
 
 const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferme da 3 ore
 
@@ -21,7 +23,7 @@ const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferm
  * @param {{ config: { printers: object[] }, cartella: string, stampa: Function, raggiungibile: Function,
  *           log?: Console, estensioni?: Array<(ponte: object) => ({ ferma: () => Promise<void>, stato: () => object } | null)> }} o
  */
-function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, estensioni = [] }) {
+function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, estensioni = [], versione = "2.1.0" }) {
   const percorso = percorsoLocale(cartella);
   const giornale = creaGiornale(path.join(cartella, "dati", "giornale.json"), { log });
   giornale.pulisci(VITA_GIORNALE_MS);
@@ -53,6 +55,21 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, es
       accesi.push({ tipo: "comande", stato: ciclo.stato, ferma: giro.ferma });
       log.log(`[Ponte] comande di «${stampante.name}» dalla coda Skip Tap (${indirizzoNascosto(c.indirizzo)})`);
     }
+    // Scontrini fiscali: un ciclo solo, anche a fiscale spenta (dice al server che il ponte è vivo).
+    const cassaPonte = indirizzoCassaPonte(locale);
+    if (cassaPonte) {
+      const f = locale.fiscale;
+      const driver = f.indirizzo ? creaDriverFiscale(f, log) : null;
+      if (f.attivo && !driver) log.warn("[Ponte] fiscale accesa ma stampante fiscale non trovata: gli scontrini aspettano in coda");
+      if (f.attivo && driver && !driver.verificato) {
+        log.warn(`[Ponte] stampante fiscale «${driver.nome}»: comandi NON ancora verificati su una stampante vera (vedi README)`);
+      }
+      const ciclo = creaCicloFiscale({ indirizzo: cassaPonte, driver, attivo: f.attivo, profilo: profiloFiscale(f), server, giornale, versione, dormi, log });
+      const giro = giraCiclo(ciclo.passo, { log, nome: "Fiscale" });
+      accesi.push({ tipo: "fiscale", stato: ciclo.stato, ferma: giro.ferma });
+      log.log(`[Ponte] scontrini fiscali: ${f.attivo ? (driver ? `stampante ${f.indirizzo}` : "stampante da trovare") : "spenti (locale.json → fiscale.attivo)"}`);
+    }
+
     const ponte = { config, cartella, locale, giornale, server, log, salvaLocale: (l) => salvaLocale(percorso, l) };
     for (const estendi of estensioni) {
       try {
