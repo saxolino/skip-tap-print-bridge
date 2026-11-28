@@ -35,6 +35,7 @@ const { attesaCrescente } = require("../ponte/tempo");
 const { indirizzoNascosto } = require("../ponte/locale");
 const { documentoDaLavoro, problemiDocumento } = require("./documento");
 const { decidi } = require("./verifica");
+const { ipPrivato } = require("../scoperta/rete");
 
 const macchinaFiscale = creaMacchina("fiscale", "chiedo", {
   chiedo: {
@@ -190,8 +191,15 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
         errori = 0;
         // Cambio d'indirizzo della fiscale confermato dalla cassa: il server non dà
         // lavoro e la scoperta ci sposta (scoperta/avvio.js, fra un lavoro e l'altro).
+        // Dal server arriva solo un indirizzo IPv4 della rete del locale: altro si ignora
+        // (la scoperta poi accetta solo il cambio che ha proposto lei).
         const c = r.dati.cambio_confermato;
-        cambioConfermato = c && typeof c === "object" && typeof c.a === "string" ? { da: c.da, a: c.a } : null;
+        if (c && typeof c === "object" && ipPrivato(c.a) && (c.da === undefined || ipPrivato(c.da))) {
+          cambioConfermato = { da: c.da, a: c.a };
+        } else {
+          if (c) log.warn("[Fiscale] cambio d'indirizzo dal server non valido: ignorato");
+          cambioConfermato = null;
+        }
         const l = r.dati.lavoro;
         if (!l || !acceso()) {
           evento("NIENTE");

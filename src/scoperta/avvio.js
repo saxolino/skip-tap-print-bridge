@@ -22,6 +22,7 @@
 
 const { ritrovaFiscale, ritrovaComande, ipDi } = require("./ritrova");
 const { indirizzoCassaPonte } = require("../ponte/locale");
+const { ipPrivato } = require("./rete");
 
 const SEI_ORE = 6 * 60 * 60 * 1000;
 const DIECI_MINUTI = 10 * 60 * 1000;
@@ -64,6 +65,8 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
   const inAttesa = new Map();
   /** Cambio della fiscale proposto al server (o null). */
   let cambioFiscale = null;
+  /** Indirizzi col servizio web acceso nell'ultima ricerca. */
+  let ultimiWeb = [];
 
   async function giro() {
     if (inCorso) return null;
@@ -74,6 +77,7 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
       const aperte = await cerca();
       const aperte9100 = aperte[9100] || [];
       const aperte80 = aperte[80] || [];
+      ultimiWeb = aperte80;
       const tabella = arp();
 
       // Fiscale: si sceglie da sola solo la prima volta; uno spostamento si propone.
@@ -160,15 +164,22 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
    */
   async function applicaCambioFiscale(cambio) {
     const locale = ponte.leggiLocale();
-    const lei = await riconosci(cambio.a);
+    const a = cambio && cambio.a;
+    // Solo il cambio proposto da QUESTO ponte, a un indirizzo della rete del
+    // locale visto nell'ultima ricerca: mai un indirizzo deciso dal server.
+    if (!ipPrivato(a) || !cambioFiscale || cambioFiscale.a !== a || !ultimiWeb.includes(a)) {
+      log.error(`[Scoperta] conferma di un cambio della fiscale che il ponte non ha proposto (${ipPrivato(a) ? a : "indirizzo non valido"}): ignorata`);
+      return giro();
+    }
+    const lei = await riconosci(a);
     if (lei && lei.driver === locale.fiscale.driver && lei.matricola && lei.matricola === locale.fiscale.matricola) {
-      log.log(`[Scoperta] stampante fiscale spostata (confermato dalla cassa): ${locale.fiscale.indirizzo} → ${cambio.a}`);
-      locale.fiscale = { ...locale.fiscale, indirizzo: cambio.a };
+      log.log(`[Scoperta] stampante fiscale spostata (confermato dalla cassa): ${locale.fiscale.indirizzo} → ${a}`);
+      locale.fiscale = { ...locale.fiscale, indirizzo: a };
       ponte.salvaLocale(locale);
       cambioFiscale = null;
       await ponte.ricarica();
     } else {
-      log.error(`[Scoperta] cambio della fiscale confermato ma a ${cambio.a} non c'è la stessa matricola: resto dov'ero`);
+      log.error(`[Scoperta] cambio della fiscale confermato ma a ${a} non c'è la stessa matricola: resto dov'ero`);
     }
     return giro();
   }

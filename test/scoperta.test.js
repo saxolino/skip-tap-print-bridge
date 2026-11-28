@@ -232,3 +232,54 @@ test("controlla(): con una stampante forse spostata si ricerca ogni minuto, altr
   await quieto.s.controlla();
   assert.strictEqual(quieto.inviati.length, n, "niente da ritrovare: nessuna ricerca in più");
 });
+
+test("indirizzi delle stampanti: solo IPv4 in cifre della rete di un locale", () => {
+  const { ipPrivato } = require("../src/scoperta/rete");
+  for (const ok of ["10.0.0.1", "172.16.5.4", "172.31.255.254", "192.168.1.81"]) assert.strictEqual(ipPrivato(ok), true, ok);
+  for (const no of ["8.8.8.8", "172.32.0.1", "192.169.1.1", "127.0.0.1", "192.168.1.81:80", "stampante.local", "192.168.01.8", "192.168.1.256", "", null, "http://192.168.1.5"]) {
+    assert.strictEqual(ipPrivato(no), false, String(no));
+  }
+});
+
+test("conferma del cambio: solo quello proposto dal ponte, a un indirizzo privato visto nell'ultima ricerca", async () => {
+  // indirizzo pubblico o nome: ignorato
+  const t = scenario();
+  await t.s.giro(); // propone 192.168.1.50 → 192.168.1.81
+  await t.s.applicaCambioFiscale({ a: "203.0.113.9" });
+  await t.s.applicaCambioFiscale({ a: "evil.example" });
+  assert.strictEqual(t.locale().fiscale.indirizzo, "192.168.1.50");
+  // un altro indirizzo privato che il ponte non ha proposto
+  t.rete.fiscali["192.168.1.99"] = custom("192.168.1.99", "99MEX012345");
+  await t.s.applicaCambioFiscale({ a: "192.168.1.99" });
+  assert.strictEqual(t.locale().fiscale.indirizzo, "192.168.1.50");
+  // quello proposto, ma sparito dall'ultima ricerca
+  t.rete[80] = [];
+  await t.s.giro();
+  await t.s.applicaCambioFiscale({ a: "192.168.1.81" });
+  assert.strictEqual(t.locale().fiscale.indirizzo, "192.168.1.50");
+});
+
+test("ciclo fiscale: un cambio confermato con un indirizzo non privato si ignora", async () => {
+  const { creaCicloFiscale } = require("../src/fiscale/ciclo");
+  const { PROFILO_CUSTOM } = require("../src/fiscale/custom/profilo");
+  const risposte = [{ a: "203.0.113.9" }, { a: "192.168.1.81:8080" }, { da: "192.168.1.50", a: "192.168.1.81" }];
+  let i = 0;
+  const ciclo = creaCicloFiscale({
+    indirizzo: `https://ridnraqlgqwhyzgyyrmw.supabase.co/functions/v1/cassa-ponte/${"a".repeat(64)}`,
+    driver: { stato: async () => ({ stato: "pronta" }) },
+    attivo: true,
+    profilo: PROFILO_CUSTOM,
+    server: { cassaPonte: async () => ({ tipo: "ok", dati: { cassa: true, lavoro: null, cambio_confermato: risposte[i++] } }) },
+    giornale: { tutte: () => [], prendi: () => null, metti() {}, togli() {} },
+    dormi: async () => {},
+    log: silenzio,
+  });
+  await ciclo.passo();
+  assert.strictEqual(ciclo.stato().cambioConfermato, null);
+  await ciclo.passo(); // riposo → chiedo
+  await ciclo.passo();
+  assert.strictEqual(ciclo.stato().cambioConfermato, null);
+  await ciclo.passo();
+  await ciclo.passo();
+  assert.deepStrictEqual(ciclo.stato().cambioConfermato, { da: "192.168.1.50", a: "192.168.1.81" });
+});

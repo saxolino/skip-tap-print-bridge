@@ -21,3 +21,18 @@ async function cercaInRete({ subnets = getLocalSubnets(), porte = [9100, 80], pr
 }
 
 module.exports = { cercaInRete };
+
+/**
+ * Indirizzo IPv4 scritto in cifre (niente nomi, niente porte) e della rete
+ * di un locale (RFC 1918: 10/8, 172.16/12, 192.168/16). Solo questi possono
+ * diventare l'indirizzo di una stampante.
+ */
+function ipPrivato(ip) {
+  const m = String(ip === undefined || ip === null ? "" : ip).match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const o = m.slice(1).map((x) => (x.length > 1 && x.startsWith("0") ? NaN : Number(x)));
+  if (o.some((x) => !Number.isInteger(x) || x > 255)) return false;
+  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+}
+
+module.exports.ipPrivato = ipPrivato;
