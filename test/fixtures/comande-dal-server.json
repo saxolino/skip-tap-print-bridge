@@ -1,0 +1,1705 @@
+{
+ "_nota": "Generato dal renderer vero di skip-tap-flow (_shared/print, docFromJobContent + toBasicBlocks + renderPlainText) sugli esempi di fixtures/comande.json: è quello che print-cloud manda al ponte in job.doc / job.text.",
+ "esempi": [
+  {
+   "nome": "bar",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "BAR",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Bar",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine B-07",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Luca"
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "2 x Spritz Aperol",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   + Senza ghiaccio"
+     },
+     {
+      "type": "text",
+      "text": "1 x Toast",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   + Pane: Integrale"
+     },
+     {
+      "type": "text",
+      "text": "   ! tagliato"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                      BAR\n================================================\nBar\nOrdine B-07\nLuca\nOre 20:41 - 26/11\n------------------------------------------------\n2 x Spritz Aperol\n   + Senza ghiaccio\n1 x Toast\n   + Pane: Integrale\n   ! tagliato\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "bar 58 mm",
+   "carta": 58,
+   "doc": {
+    "columns": 32,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "BAR",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Bar",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine B-08",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "1 x Caffè",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     },
+     {
+      "type": "text",
+      "text": "BAR",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Bar",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine B-08",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "1 x Caffè",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "              BAR\n================================\nBar\nOrdine B-08\nOre 20:41 - 26/11\n--------------------------------\n1 x Caffè\n--------------------------------\n        Ristorante Demo\n\n\n\n              BAR\n================================\nBar\nOrdine B-08\nOre 20:41 - 26/11\n--------------------------------\n1 x Caffè\n--------------------------------\n        Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "asporto",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Asporto - ritiro 21:15",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine A-03",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Sara"
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "1 x Margherita",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: GLUTINE                           |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "text",
+      "text": "   ! ben cotta"
+     },
+     {
+      "type": "text",
+      "text": "2 x Patatine",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   + Formato: Grande"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                     CUCINA\n================================================\nAsporto - ritiro 21:15\nOrdine A-03\nSara\nOre 20:41 - 26/11\n------------------------------------------------\n1 x Margherita\n+---------------------------------------------+\n| ALLERGIA: GLUTINE                           |\n+---------------------------------------------+\n   - Senza cipolla\n   ! ben cotta\n2 x Patatine\n   + Formato: Grande\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "consegna",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "AGGIUNTA",
+      "align": "center",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Consegna 21:30",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine A-04",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                     CUCINA\n                    AGGIUNTA\n================================================\nConsegna 21:30\nOrdine A-04\nOre 20:41 - 26/11\n------------------------------------------------\n1 x Diavola\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "tavolo del cliente",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Tavolo A-12",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine T-12",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "2 x Bruschetta",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Tagliata",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   + Cottura: Al sangue"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                     CUCINA\n================================================\nTavolo A-12\nOrdine T-12\nOre 20:41 - 26/11\n------------------------------------------------\n2 x Bruschetta\n1 x Tagliata\n   + Cottura: Al sangue\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "ristampa del bar",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "BAR",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "RISTAMPA",
+      "align": "center",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Bar",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ordine B-07",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ore 20:41 - 26/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "1 x Negroni",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                      BAR\n                    RISTAMPA\n================================================\nBar\nOrdine B-07\nOre 20:41 - 26/11\n------------------------------------------------\n1 x Negroni\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "foglietto VIA di prima (senza testata)",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": ">> VIA TURNO 2 <<",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "Tavolo 7",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "Ore 21:40 - 06/11"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "2 x Carbonara",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   ! senza pepe"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Ristorante Demo",
+      "align": "center"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "                     CUCINA\n               >> VIA TURNO 2 <<\n================================================\nTavolo 7\nOre 21:40 - 06/11\n------------------------------------------------\n2 x Carbonara\n   ! senza pepe\n------------------------------------------------\n                Ristorante Demo\n\n\n\n"
+  },
+  {
+   "nome": "tavolo: prima comanda",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:41"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "BEVANDE",
+      "right": "SUBITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Acqua naturale",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Birra media",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 1",
+      "right": "PREPARA ORA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Bruschetta",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: GLUTINE                           |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Tagliere misto",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: LATTOSIO, SEDANO                  |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 2",
+      "right": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "text",
+      "text": "   + Prosciutto cotto"
+     },
+     {
+      "type": "text",
+      "text": "3 x Margherita",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   ! Ben cotta"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 20:41\nCena · Turno 1                            GIULIA\n================================================\nBEVANDE                                   SUBITO\n2 x Acqua naturale\n1 x Birra media\n================================================\nTURNO 1                              PREPARA ORA\n2 x Bruschetta\n+---------------------------------------------+\n| ALLERGIA: GLUTINE                           |\n+---------------------------------------------+\n1 x Tagliere misto\n+---------------------------------------------+\n| ALLERGIA: LATTOSIO, SEDANO                  |\n+---------------------------------------------+\n================================================\nTURNO 2                           ASPETTA IL VIA\n1 x Diavola\n   - Senza cipolla\n   + Prosciutto cotto\n3 x Margherita\n   ! Ben cotta\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo: prima comanda a 58 mm",
+   "carta": 58,
+   "doc": {
+    "columns": 32,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:41"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "BEVANDE",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "SUBITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Acqua naturale",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Birra media",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "TURNO 1",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "PREPARA ORA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Bruschetta",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: GLUTINE           |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Tagliere misto",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: LATTOSIO, SEDANO  |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "TURNO 2",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "text",
+      "text": "   + Prosciutto cotto"
+     },
+     {
+      "type": "text",
+      "text": "3 x Margherita",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   ! Ben cotta"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n--------------------------------\nGio 26/11/2026 · 20:41\nCena · Turno 1            GIULIA\n================================\nBEVANDE\nSUBITO\n2 x Acqua naturale\n1 x Birra media\n================================\nTURNO 1\nPREPARA ORA\n2 x Bruschetta\n+-----------------------------+\n| ALLERGIA: GLUTINE           |\n+-----------------------------+\n1 x Tagliere misto\n+-----------------------------+\n| ALLERGIA: LATTOSIO, SEDANO  |\n+-----------------------------+\n================================\nTURNO 2\nASPETTA IL VIA\n1 x Diavola\n   - Senza cipolla\n   + Prosciutto cotto\n3 x Margherita\n   ! Ben cotta\n--------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo: aggiunta di un altro cameriere",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "row",
+      "left": "CUCINA",
+      "right": "AGGIUNTA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 21:15"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "MARCO",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 2",
+      "right": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Capricciosa",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: LATTOSIO                          |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA                                  AGGIUNTA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 21:15\nCena · Turno 1                             MARCO\n================================================\nTURNO 2                           ASPETTA IL VIA\n1 x Capricciosa\n+---------------------------------------------+\n| ALLERGIA: LATTOSIO                          |\n+---------------------------------------------+\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo riaperto: secondo turno del servizio",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 2p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 22:05"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 2",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 1",
+      "right": "PREPARA ORA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Tiramisù",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 2p\n------------------------------------------------\nGio 26/11/2026 · 22:05\nCena · Turno 2                            GIULIA\n================================================\nTURNO 1                              PREPARA ORA\n2 x Tiramisù\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo: piatto di cucina mandato subito, mai sotto le bevande",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:50"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "BEVANDE",
+      "right": "SUBITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Coca-Cola",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "SUBITO",
+      "right": "PREPARA ORA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Patatine",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 2",
+      "right": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Lasagna",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 20:50\nCena · Turno 1                            GIULIA\n================================================\nBEVANDE                                   SUBITO\n1 x Coca-Cola\n================================================\nSUBITO                               PREPARA ORA\n1 x Patatine\n================================================\nTURNO 2                           ASPETTA IL VIA\n1 x Lasagna\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo con zona, senza persone e fuori dai servizi",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV A-12",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 16:30"
+     },
+     {
+      "type": "row",
+      "left": "",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "1 x Caffè",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV A-12\n------------------------------------------------\nGio 26/11/2026 · 16:30\n                                          GIULIA\n================================================\n1 x Caffè\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "tavolo senza numero: il codice corto al posto del tavolo",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "Ordine T-04",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:45"
+     },
+     {
+      "type": "row",
+      "left": "Cena",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "1 x Caffè",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nOrdine T-04\n------------------------------------------------\nGio 26/11/2026 · 20:45\nCena                                      GIULIA\n================================================\n1 x Caffè\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "ristampa del tavolo: turno uscito e turno che aspetta",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "row",
+      "left": "CUCINA",
+      "right": "RISTAMPA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:41"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "BEVANDE",
+      "right": "GIÀ USCITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Acqua naturale",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 1",
+      "right": "GIÀ USCITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Bruschetta",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: GLUTINE                           |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "row",
+      "left": "TURNO 2",
+      "right": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA                                  RISTAMPA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 20:41\nCena · Turno 1                            GIULIA\n================================================\nBEVANDE                               GIÀ USCITO\n2 x Acqua naturale\n================================================\nTURNO 1                               GIÀ USCITO\n2 x Bruschetta\n+---------------------------------------------+\n| ALLERGIA: GLUTINE                           |\n+---------------------------------------------+\n================================================\nTURNO 2                           ASPETTA IL VIA\n1 x Diavola\n   - Senza cipolla\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "ristampa del tavolo a 58 mm",
+   "carta": 58,
+   "doc": {
+    "columns": 32,
+    "blocks": [
+     {
+      "type": "row",
+      "left": "CUCINA",
+      "right": "RISTAMPA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 20:41"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "BEVANDE",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "GIÀ USCITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Acqua naturale",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "TURNO 1",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "GIÀ USCITO",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "2 x Bruschetta",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: GLUTINE           |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+-----------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "TURNO 2",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "ASPETTA IL VIA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA                  RISTAMPA\nTAV 12 · 4p\n--------------------------------\nGio 26/11/2026 · 20:41\nCena · Turno 1            GIULIA\n================================\nBEVANDE\nGIÀ USCITO\n2 x Acqua naturale\n================================\nTURNO 1\nGIÀ USCITO\n2 x Bruschetta\n+-----------------------------+\n| ALLERGIA: GLUTINE           |\n+-----------------------------+\n================================\nTURNO 2\nASPETTA IL VIA\n1 x Diavola\n   - Senza cipolla\n--------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "via al turno 2",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 21:32"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "GIULIA",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": ">> VIA TURNO 2 <<",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "PREPARA ORA",
+      "align": "center",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "1 x Diavola",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   - Senza cipolla"
+     },
+     {
+      "type": "text",
+      "text": "   + Prosciutto cotto"
+     },
+     {
+      "type": "text",
+      "text": "3 x Margherita",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "   ! Ben cotta"
+     },
+     {
+      "type": "text",
+      "text": "1 x Capricciosa",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: LATTOSIO                          |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 21:32\nCena · Turno 1                            GIULIA\n================================================\n               >> VIA TURNO 2 <<\n                  PREPARA ORA\n================================================\n1 x Diavola\n   - Senza cipolla\n   + Prosciutto cotto\n3 x Margherita\n   ! Ben cotta\n1 x Capricciosa\n+---------------------------------------------+\n| ALLERGIA: LATTOSIO                          |\n+---------------------------------------------+\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "via al turno 3, l'ultimo",
+   "carta": 80,
+   "doc": {
+    "columns": 48,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 21:58"
+     },
+     {
+      "type": "row",
+      "left": "Cena · Turno 1",
+      "right": "MARCO",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": ">> VIA TURNO 3 <<",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "PREPARA ORA",
+      "align": "center",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "2 x Tiramisù",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "| ALLERGIA: FRUTTA A GUSCIO, FRAGOLE E FRUTTI |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "|           DI BOSCO CRUDI                    |",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "+---------------------------------------------+",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n------------------------------------------------\nGio 26/11/2026 · 21:58\nCena · Turno 1                             MARCO\n================================================\n               >> VIA TURNO 3 <<\n                  PREPARA ORA\n================================================\n2 x Tiramisù\n+---------------------------------------------+\n| ALLERGIA: FRUTTA A GUSCIO, FRAGOLE E FRUTTI |\n|           DI BOSCO CRUDI                    |\n+---------------------------------------------+\n------------------------------------------------\n\n\n\n"
+  },
+  {
+   "nome": "via subito a 58 mm, senza nome",
+   "carta": 58,
+   "doc": {
+    "columns": 32,
+    "blocks": [
+     {
+      "type": "text",
+      "text": "CUCINA",
+      "bold": true
+     },
+     {
+      "type": "text",
+      "text": "TAV 12 · 4p",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "text",
+      "text": "Gio 26/11/2026 · 21:10"
+     },
+     {
+      "type": "text",
+      "text": "Cena · Turno 1",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "VIA SUBITO",
+      "align": "center",
+      "bold": true,
+      "size": 2
+     },
+     {
+      "type": "text",
+      "text": "PREPARA ORA",
+      "align": "center",
+      "bold": true
+     },
+     {
+      "type": "separator",
+      "char": "="
+     },
+     {
+      "type": "text",
+      "text": "1 x Carbonara",
+      "bold": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "type": "feed",
+      "lines": 2
+     },
+     {
+      "type": "cut",
+      "partial": true
+     }
+    ]
+   },
+   "text": "CUCINA\nTAV 12 · 4p\n--------------------------------\nGio 26/11/2026 · 21:10\nCena · Turno 1\n================================\n           VIA SUBITO\n          PREPARA ORA\n================================\n1 x Carbonara\n--------------------------------\n\n\n\n"
+  }
+ ]
+}

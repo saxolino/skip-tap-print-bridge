@@ -1,12 +1,12 @@
 {
   "name": "skip-tap-print-bridge",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Print Bridge for Skip Tap — silent thermal printing via localhost",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node test/run.js",
+    "test": "node test/run.js && node test/tutti.js",
     "build:win": "pkg . --targets node18-win-x64 --output dist/print-bridge-win.exe",
     "build:mac": "pkg . --targets node18-macos-x64 --output dist/print-bridge-mac",
     "build:linux": "pkg . --targets node18-linux-x64 --output dist/print-bridge-linux",

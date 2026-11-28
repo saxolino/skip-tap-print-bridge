@@ -1,4 +1,4 @@
-# Skip Tap Print Bridge — Installer per Windows
+# Stampanti Skip Tap — programma per il PC — installer per Windows
 # Installa il bridge come SERVIZIO PERSISTENTE via Scheduled Task:
 # parte al login dell'utente e si riavvia da solo se si blocca.
 #
@@ -13,7 +13,7 @@ $TaskName   = "SkipTapPrintBridge"
 
 Write-Host ""
 Write-Host "  ============================================="
-Write-Host "    Skip Tap Print Bridge - Installer Windows"
+Write-Host "    Stampanti Skip Tap - Installer Windows"
 Write-Host "  ============================================="
 Write-Host ""
 
@@ -84,7 +84,7 @@ Write-Host "  ============================================="
 Write-Host "    [OK] Installazione completata!"
 Write-Host "  ============================================="
 Write-Host ""
-Write-Host "  Il Print Bridge parte al login e si riavvia da solo."
+Write-Host "  Stampanti Skip Tap parte al login e si riavvia da solo."
 Write-Host "  Verifica:  Invoke-RestMethod http://localhost:9100/health"
 Write-Host "  Stop:      Stop-ScheduledTask -TaskName $TaskName"
 Write-Host "  Rimuovi:   Unregister-ScheduledTask -TaskName $TaskName -Confirm:`$false"

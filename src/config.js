@@ -92,4 +92,9 @@ function saveConfig(config) {
   }
 }
 
-module.exports = { loadConfig, saveConfig, normalizePrinter };
+/** Cartella del config.json in uso: lì stanno anche locale.json e dati/ del ponte. */
+function configDir() {
+  return path.dirname(loadedFrom || path.join(process.cwd(), "config.json"));
+}
+
+module.exports = { loadConfig, saveConfig, normalizePrinter, configDir };

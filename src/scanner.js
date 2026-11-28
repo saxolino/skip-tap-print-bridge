@@ -188,4 +188,4 @@ async function discoverAll(onProgress) {
   return { networkPrinters, usbPrinters };
 }
 
-module.exports = { scanForPrinters, detectUsbPrinters, discoverAll, getLocalSubnets };
+module.exports = { scanForPrinters, detectUsbPrinters, discoverAll, getLocalSubnets, probePort };

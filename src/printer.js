@@ -82,6 +82,44 @@ async function printHtml(html, cfg) {
   }
 }
 
+/**
+ * Stampa una lista di BLOCCHI già pronti (le comande della coda del server,
+ * vedi comande/blocchi.js). Mai il cassetto: una comanda di cucina non apre
+ * la cassa.
+ * @param {Array<object>} blocks
+ * @param {object} cfg
+ */
+async function printBlocks(blocks, cfg) {
+  try {
+    const { printer, transport } = createPrinter(cfg);
+    const unreachable = await ensureReachable(printer, transport, cfg);
+    if (unreachable) return { success: false, error: unreachable, reachable: false };
+
+    renderBlocks(printer, blocks);
+    printer.newLine();
+    printer.cut();
+
+    const result = await executeWithRetry(printer, cfg);
+    if (result.success) {
+      console.log(`[Printer] Comanda stampata su "${cfg.name}" [${transport}]`);
+    }
+    return { ...result, reachable: true };
+  } catch (err) {
+    console.error(`[Printer] Errore su "${cfg.name}": ${err.message}`);
+    return { success: false, error: err.message, reachable: true };
+  }
+}
+
+/** Raggiungibile adesso? (niente stampa: solo il collegamento). */
+async function isReachable(cfg) {
+  try {
+    const { printer, transport } = createPrinter(cfg);
+    return (await ensureReachable(printer, transport, cfg)) === null;
+  } catch {
+    return false;
+  }
+}
+
 /** Stampa di prova reale (così la dashboard testa la stampante, non il browser). */
 async function printTest(cfg) {
   try {
@@ -126,4 +164,4 @@ async function checkPrinter(cfg) {
   }
 }
 
-module.exports = { printHtml, printTest, checkPrinter };
+module.exports = { printHtml, printBlocks, isReachable, printTest, checkPrinter };
