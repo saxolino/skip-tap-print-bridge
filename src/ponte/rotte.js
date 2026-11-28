@@ -40,48 +40,68 @@ function stessoCodice(dato, atteso) {
 }
 
 /**
- * @param {{ ponte: () => any, stampanti: () => Array<{name: string}>, log?: Console, ora?: () => number }} o
+ * La guardia del ponte, UNA per programma (il conto dei codici sbagliati è
+ * comune a tutte le rotte):
+ *   origine  — per OGNI rotta: dal browser rispondono solo i siti della
+ *              dashboard Skip Tap; un altro sito riceve 403, anche alla
+ *              domanda preliminare (OPTIONS). Senza Origin (programmi di
+ *              questo PC) si passa.
+ *   codice   — per le rotte che cambiano le impostazioni: intestazione
+ *              X-Codice-Ponte col codice di 8 caratteri; 5 sbagliati = un
+ *              minuto di attesa.
+ * @param {{ ponte: () => any, log?: Console, ora?: () => number }} o
  */
-function rotteSkipTap({ ponte, stampanti, log = console, ora = Date.now }) {
-  const router = express.Router();
-  router.use("/skiptap", express.json({ limit: "64kb" }));
+function creaGuardia({ ponte, log = console, ora = Date.now }) {
   let sbagliati = 0;
   let bloccatoFino = 0;
-
-  // 1. Origine (anche per OPTIONS): solo la dashboard Skip Tap.
-  router.use("/skiptap", (req, res, next) => {
-    const origine = req.get("Origin");
-    if (origine) {
+  return {
+    origine(req, res, next) {
+      const origine = req.get("Origin");
+      if (origine) {
+        const p = ponte();
+        const ammesse = originiAmmesse(p ? p.leggiLocale() : null);
+        if (!ammesse.includes(origine)) {
+          log.warn(`[Ponte] richiesta da un sito non ammesso (${String(origine).slice(0, 80)}) rifiutata`);
+          return res.status(403).json({ error: "Questo sito non può comandare il ponte" });
+        }
+        res.set("Access-Control-Allow-Origin", origine);
+        res.set("Vary", "Origin");
+        res.set("Access-Control-Allow-Headers", "Content-Type, X-Codice-Ponte");
+        res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+        // Chrome chiede il permesso per parlare da un sito a questo PC (rete privata).
+        if (req.get("Access-Control-Request-Private-Network") === "true") res.set("Access-Control-Allow-Private-Network", "true");
+      }
+      if (req.method === "OPTIONS") return res.status(204).end();
+      return next();
+    },
+    codice(req, res, next) {
       const p = ponte();
-      const ammesse = originiAmmesse(p ? p.leggiLocale() : null);
-      if (!ammesse.includes(origine)) {
-        return res.status(403).json({ error: "Questo sito non può comandare il ponte" });
+      if (!p) return res.status(503).json({ error: "Ponte non ancora acceso" });
+      if (ora() < bloccatoFino) return res.status(429).json({ error: "Troppi codici sbagliati: riprova tra un minuto" });
+      if (!stessoCodice(req.get("X-Codice-Ponte"), p.codice())) {
+        sbagliati++;
+        if (sbagliati >= 5) {
+          sbagliati = 0;
+          bloccatoFino = ora() + 60000;
+        }
+        return res.status(401).json({ error: "Codice del ponte sbagliato: lo trovi sul PC dove gira il ponte" });
       }
-      res.set("Access-Control-Allow-Origin", origine);
-      res.set("Vary", "Origin");
-      res.set("Access-Control-Allow-Headers", "Content-Type, X-Codice-Ponte");
-      res.set("Access-Control-Allow-Methods", "GET, POST, DELETE");
-    }
-    if (req.method === "OPTIONS") return res.status(204).end();
-    return next();
-  });
+      sbagliati = 0;
+      return next();
+    },
+  };
+}
 
-  // 2. Codice del ponte per ogni cambio.
-  function serveIlCodice(req, res, next) {
-    const p = ponte();
-    if (!p) return res.status(503).json({ error: "Ponte non ancora acceso" });
-    if (ora() < bloccatoFino) return res.status(429).json({ error: "Troppi codici sbagliati: riprova tra un minuto" });
-    if (!stessoCodice(req.get("X-Codice-Ponte"), p.codice())) {
-      sbagliati++;
-      if (sbagliati >= 5) {
-        sbagliati = 0;
-        bloccatoFino = ora() + 60000;
-      }
-      return res.status(401).json({ error: "Codice del ponte sbagliato: lo trovi sul PC dove gira il ponte" });
-    }
-    sbagliati = 0;
-    return next();
-  }
+/**
+ * @param {{ ponte: () => any, stampanti: () => Array<{name: string}>, guardia?: ReturnType<typeof creaGuardia>,
+ *           log?: Console, ora?: () => number }} o
+ */
+function rotteSkipTap({ ponte, stampanti, guardia, log = console, ora = Date.now }) {
+  const router = express.Router();
+  const g = guardia || creaGuardia({ ponte, log, ora });
+  router.use("/skiptap", g.origine);
+  router.use("/skiptap", express.json({ limit: "64kb" }));
+  const serveIlCodice = g.codice;
 
   router.get("/skiptap", (_req, res) => {
     const p = ponte();
@@ -148,4 +168,4 @@ function rotteSkipTap({ ponte, stampanti, log = console, ora = Date.now }) {
   return router;
 }
 
-module.exports = { rotteSkipTap, asincrono };
+module.exports = { rotteSkipTap, creaGuardia, asincrono };

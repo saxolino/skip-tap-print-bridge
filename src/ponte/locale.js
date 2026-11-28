@@ -41,7 +41,8 @@ const SERVER_SKIPTAP = Object.freeze(["ridnraqlgqwhyzgyyrmw.supabase.co"]);
 const ORIGINI_DASHBOARD = Object.freeze(["https://skiptap.com", "https://www.skiptap.com"]);
 
 const HOST_RE = /^[a-z0-9.-]{1,253}$/;
-const ORIGINE_RE = /^https:\/\/[a-z0-9.-]{1,253}(:\d{1,5})?$/;
+/** https://qualcosa, oppure http://localhost / 127.0.0.1 con la porta (la dashboard in prova su questo PC). */
+const ORIGINE_RE = /^(https:\/\/[a-z0-9.-]{1,253}(:\d{1,5})?|http:\/\/(localhost|127\.0\.0\.1):\d{1,5})$/;
 
 /**
  * Indirizzo Skip Tap valido: server ammesso, https (http solo verso questo PC
