@@ -82,8 +82,12 @@ function serverFinto(orologio) {
         const r = righe.find((x) => x.id === corpo.id);
         if (r.scontrino === "stampato") return { tipo: "ok", dati: { risultato: "gia_stampato" } };
         if (r.presa !== corpo.presa || r.presaScade < ora) return { tipo: "ok", dati: { risultato: "presa_scaduta" } };
+        // Come cassa_ponte_invio: la prova di un invio già incerto non si riscrive.
+        if (r.incerto && r.prima && (r.prima.z !== corpo.prima.z || r.prima.numero !== corpo.prima.numero)) {
+          return { tipo: "ok", dati: { risultato: "da_verificare", prima: r.prima } };
+        }
         r.incerto = true;
-        r.prima = corpo.prima;
+        if (!r.prima) r.prima = corpo.prima;
         return { tipo: "ok", dati: { risultato: "ok" } };
       }
       if (azione === "esito") {
@@ -355,6 +359,32 @@ test("fiscale spenta in locale.json: nessuna richiesta alla stampante, il ponte 
     await t.gira(6);
     assert.strictEqual(t.finta.stato.richieste.length, 0);
     assert.ok(t.server.chiamate.every((c) => c.azione === "lavoro" && c.corpo.fiscale_attivo === false));
+  } finally {
+    await t.ferma();
+  }
+});
+
+test("il server risponde «da_verificare» al segno: niente stampa, esito incerto, decide una persona", async () => {
+  const orologio = orologioFinto();
+  const srv = serverFinto(orologio);
+  const t = await prepara({ orologio, server: srv });
+  try {
+    const r = srv.aggiungi();
+    // Un ponte sbagliato prima di questo: segnato con un altro ultimo documento e lasciato incerto,
+    // ma il server lo ridà come se non lo fosse (o lo legge un secondo ponte con un'altra idea).
+    Object.assign(r, { incerto: true, prima: { z: 12, numero: 30 } });
+    const orig = srv.cassaPonte;
+    srv.cassaPonte = async (i, azione, corpo) => {
+      const risposta = await orig(i, azione, corpo);
+      if (azione === "lavoro" && risposta.dati && risposta.dati.lavoro) risposta.dati.lavoro.incerto = false;
+      return risposta;
+    };
+    await t.finche(() => r.scontrino === "errore");
+    assert.strictEqual(t.vendite().length, 0, "mai stampato");
+    assert.ok(!t.finta.stato.richieste.some((x) => x.includes("beginFiscalReceipt")));
+    assert.strictEqual(r.incerto, true);
+    assert.deepStrictEqual(r.prima, { z: 12, numero: 30 }, "la prova resta quella di prima");
+    assert.match(r.dettaglio, /cambiato dall'invio di prima/);
   } finally {
     await t.ferma();
   }

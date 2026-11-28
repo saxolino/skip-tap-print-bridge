@@ -4,6 +4,7 @@
  * stampante fiscale e dice com'è andata (edge cassa-ponte).
  *
  *   chiedo ─SCONTRINO─▶ controllo ─VALIDO─▶ leggo ─LETTO─▶ segno ─SEGNATO─▶ stampo
+ *                                                           (segno ─DA_VERIFICARE─▶ riferisco: niente stampa)
  *     │                   └NON_VALIDO─┐      │ GIA_USCITO / NON_SO / FERMA ─┐   │ USCITO / NON_PARTITO ─┐
  *     │                               │      │                    LASCIATO ─▶ chiedo │ DUBBIO / RIFIUTATO ─▶ verifico ─DECISO─┐
  *     ├─COMANDO─▶ eseguo ─FINITO──────┤      │                                       │                                       │
@@ -49,7 +50,7 @@ const macchinaFiscale = creaMacchina("fiscale", "chiedo", {
   },
   controllo: { VALIDO: "leggo", NON_VALIDO: "riferisco" },
   leggo: { LETTO: "segno", GIA_USCITO: "riferisco", NON_SO: "riferisco", FERMA: "riferisco" },
-  segno: { SEGNATO: "stampo", LASCIATO: "chiedo", SERVER_GIU: "riposo" },
+  segno: { SEGNATO: "stampo", LASCIATO: "chiedo", SERVER_GIU: "riposo", DA_VERIFICARE: "riferisco" },
   stampo: { USCITO: "riferisco", NON_PARTITO: "riferisco", DUBBIO: "verifico", RIFIUTATO: "verifico" },
   verifico: { DECISO: "riferisco" },
   eseguo: { FINITO: "riferisco" },
@@ -273,6 +274,17 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
         const r = await server.cassaPonte(indirizzo, "invio", { id: lavoro.id, presa: lavoro.presa, prima });
         if (r.tipo === "ok" && r.dati && r.dati.risultato === "ok") {
           evento("SEGNATO");
+          return 0;
+        }
+        if (r.tipo === "ok" && r.dati && r.dati.risultato === "da_verificare") {
+          // Era già stato mandato e l'ultimo documento non è più quello di allora:
+          // forse è uscito. Il server non riscrive la prova e qui NON si stampa.
+          esitoScontrino({
+            esito: "incerto",
+            dettaglio: "L'ultimo documento della stampante è cambiato dall'invio di prima: forse lo scontrino è uscito",
+            dopo: { z: prima.z, numero: prima.numero },
+          });
+          evento("DA_VERIFICARE");
           return 0;
         }
         if (r.tipo === "ok") {
