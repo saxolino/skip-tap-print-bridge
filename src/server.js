@@ -6,11 +6,20 @@ const { discoverAll } = require("./scanner");
 const { SUPPORTED } = require("./printerProfiles");
 const { systemTransportAvailable } = require("./printerFactory");
 const { avviaPonte } = require("./ponte/avvio");
-const { indirizzoValido, indirizzoNascosto } = require("./ponte/locale");
+const { rotteSkipTap, asincrono } = require("./ponte/rotte");
+const { proteggiProcesso } = require("./ponte/processo");
 
 const VERSION = "2.1.0";
 const config = loadConfig();
 const app = express();
+let ponte = null;
+
+// Errori mai gestiti: scritti, il ponte resta acceso (vedi ponte/processo.js).
+proteggiProcesso(process);
+
+// Collegamento alla coda Skip Tap: PRIMA di cors aperto, con le sue regole
+// (solo la dashboard Skip Tap, codice del ponte per i cambi).
+app.use(rotteSkipTap({ ponte: () => ponte, stampanti: () => config.printers }));
 
 app.use(cors());
 app.use(express.json({ limit: "5mb" }));
@@ -156,7 +165,7 @@ app.post("/configure", (req, res) => {
 // DELETE /configure/:name — remove a printer from config.json
 // ---------------------------------------------------------------------------
 app.delete("/configure/:name", (req, res) => {
-  const name = decodeURIComponent(req.params.name);
+  const name = req.params.name; // già decodificato da Express
   const index = config.printers.findIndex((p) => p.name === name);
 
   if (index === -1) {
@@ -221,8 +230,8 @@ app.post("/print", async (req, res) => {
 // POST /print-test/:name — stampa una ricevuta di prova reale sulla stampante
 // (verifica accenti/€, larghezza, marca). La dashboard la usa per il "Test".
 // ---------------------------------------------------------------------------
-app.post("/print-test/:name", async (req, res) => {
-  const name = decodeURIComponent(req.params.name);
+app.post("/print-test/:name", asincrono(async (req, res) => {
+  const name = req.params.name; // già decodificato da Express
   const printerConfig = config.printers.find((p) => p.name === name);
   if (!printerConfig) {
     return res.status(404).json({ success: false, error: `Stampante "${name}" non trovata` });
@@ -234,63 +243,12 @@ app.post("/print-test/:name", async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
+}));
 
 // ---------------------------------------------------------------------------
 // Coda Skip Tap (comande dal server, scontrini fiscali): vedi src/ponte/.
-//   GET    /skiptap              stato dei cicli (i codici non si mostrano mai)
-//   POST   /skiptap              { stampante, indirizzo } collega una stampante
-//                                di questo PC all'indirizzo dato dall'admin
-//                                («Collega», tipo «Stampante su un PC»)
-//   DELETE /skiptap/:stampante   scollega
+// Le rotte /skiptap sono montate in cima (prima di cors aperto): vedi rotte.js.
 // ---------------------------------------------------------------------------
-let ponte = null;
-
-app.get("/skiptap", (_req, res) => {
-  if (!ponte) return res.json({ acceso: false, cicli: [] });
-  const locale = ponte.leggiLocale();
-  res.json({
-    acceso: true,
-    collegate: locale.comande.map((c) => ({ stampante: c.stampante, indirizzo: indirizzoNascosto(c.indirizzo) })),
-    fiscale: { attivo: locale.fiscale.attivo, driver: locale.fiscale.driver, indirizzo: locale.fiscale.indirizzo },
-    cicli: ponte.stato(),
-  });
-});
-
-app.post("/skiptap", async (req, res) => {
-  const { stampante, indirizzo } = req.body || {};
-  if (!ponte) return res.status(503).json({ error: "Ponte non ancora acceso" });
-  if (!config.printers.some((p) => p.name === stampante)) {
-    return res.status(404).json({ error: `Stampante "${stampante}" non trovata su questo PC` });
-  }
-  if (!indirizzoValido(indirizzo, "print-cloud")) {
-    return res.status(400).json({ error: "Indirizzo non valido: copialo intero dall'admin (Stampanti → Collega)" });
-  }
-  const locale = ponte.leggiLocale();
-  locale.comande = locale.comande.filter((c) => c.stampante !== stampante).concat([{ stampante, indirizzo }]);
-  try {
-    ponte.salvaLocale(locale);
-    await ponte.ricarica();
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.delete("/skiptap/:stampante", async (req, res) => {
-  if (!ponte) return res.status(503).json({ error: "Ponte non ancora acceso" });
-  const nome = decodeURIComponent(req.params.stampante);
-  const locale = ponte.leggiLocale();
-  locale.comande = locale.comande.filter((c) => c.stampante !== nome);
-  try {
-    ponte.salvaLocale(locale);
-    await ponte.ricarica();
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 function accendiPonte() {
   try {
     ponte = avviaPonte({

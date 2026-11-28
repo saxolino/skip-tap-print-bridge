@@ -12,7 +12,7 @@ const path = require("path");
 const { creaGiornale } = require("./giornale");
 const { creaClienteSkipTap } = require("./skiptap");
 const { giraCiclo, dormi } = require("./tempo");
-const { leggiLocale, salvaLocale, percorsoLocale, indirizzoNascosto } = require("./locale");
+const { leggiLocale, salvaLocale, percorsoLocale, indirizzoNascosto, nuovoCodiceAbbinamento } = require("./locale");
 const { creaCicloComande } = require("../comande/ciclo");
 
 const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferme da 3 ore
@@ -28,6 +28,17 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, es
   const server = creaClienteSkipTap();
   let accesi = [];
   let locale = leggiLocale(percorso, { log });
+
+  // Codice del ponte: la dashboard lo chiede per collegare o scollegare una stampante.
+  if (!locale.codiceAbbinamento) {
+    locale.codiceAbbinamento = nuovoCodiceAbbinamento();
+    try {
+      salvaLocale(percorso, locale);
+    } catch (err) {
+      log.error(`[Ponte] codice del ponte non salvato: ${err.message}`);
+    }
+  }
+  log.log(`[Ponte] codice del ponte: ${locale.codiceAbbinamento} (serve alla dashboard Skip Tap per collegare le stampanti)`);
 
   function accendi() {
     locale = leggiLocale(percorso, { log });
@@ -69,6 +80,7 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, es
       accendi();
     },
     leggiLocale: () => leggiLocale(percorso, { log }),
+    codice: () => leggiLocale(percorso, { log }).codiceAbbinamento || locale.codiceAbbinamento,
     salvaLocale: (l) => salvaLocale(percorso, l),
     ferma: spegni,
   };

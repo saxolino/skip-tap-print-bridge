@@ -4,3 +4,4 @@
  * profili), poi questo.
  */
 require("./comande.test");
+require("./rotte.test");
