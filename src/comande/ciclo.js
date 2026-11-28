@@ -15,6 +15,11 @@
  *   quindi a stampante spenta non si chiede niente.
  * - Se la stampa non riesce si riprova qui un paio di volte, dentro i 90
  *   secondi che il server aspetta prima di riconsegnarla.
+ * - Carta e coperchio (statoCarta.js, DLE EOT): prima e dopo la stampa, se la
+ *   stampante lo sa dire. Carta finita o coperchio aperto = comanda di nuovo
+ *   in coda col motivo, e niente richieste finché non è a posto; finita
+ *   durante la stampa = la comanda si rifà (meglio due mezze che nessuna).
+ *   Chi non risponde alla domanda di stato si stampa come sempre.
  * - L'esito va sul giornale (disco) PRIMA della conferma al server: una
  *   comanda stampata e riconsegnata perché la conferma si è persa si conferma
  *   senza ristamparla. Niente si perde: senza conferma il server la riconsegna.
@@ -24,6 +29,7 @@ const { creaMacchina } = require("../ponte/macchina");
 const { attesaCrescente } = require("../ponte/tempo");
 const { indirizzoNascosto } = require("../ponte/locale");
 const { blocchiDaDoc, colonneDelDoc } = require("./blocchi");
+const { problemaDi } = require("./statoCarta");
 
 const macchinaComande = creaMacchina("comande", "controllo", {
   controllo: { DA_CONFERMARE: "confermo", PRONTA: "chiedo", SPENTA: "riposo" },
@@ -61,7 +67,7 @@ const TEMPI = Object.freeze({
  * @param {ReturnType<import('../ponte/giornale').creaGiornale>} o.giornale
  * @param {(ms: number) => Promise<void>} o.dormi
  */
-function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile, giornale, dormi, ora = Date.now, log = console, tempi = {} }) {
+function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile, statoCarta = null, giornale, dormi, ora = Date.now, log = console, tempi = {} }) {
   const T = { ...TEMPI, ...tempi };
   const nome = stampante.name;
   const dove = indirizzoNascosto(indirizzo);
@@ -73,6 +79,27 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
   let ultima = null;
   /** Ultima volta che la stampante ha risposto: per 30 s non la si ridomanda (la usa anche RistorAndro). */
   let rispostaAlle = -Infinity;
+  /** La stampante non risponde alla domanda di stato (DLE EOT): non la si fa più. */
+  let senzaStato = statoCarta === null;
+  /** Carta finita / coperchio aperto visto per ultimo: finché resta, niente comande chieste. */
+  let problemaCarta = null;
+  let quasiFinitaDetto = false;
+
+  /** Carta e coperchio: il motivo per non stampare, o null (anche quando la stampante non lo dice). */
+  async function controllaCarta() {
+    if (senzaStato) return null;
+    const r = await statoCarta(stampante);
+    if (!r.risposta) {
+      if (r.collegato || r.nonInRete) {
+        senzaStato = true;
+        log.log(`[Comande ${nome}] la stampante non dice lo stato della carta: si stampa come sempre`);
+      }
+      return null;
+    }
+    if (r.stato.quasiFinita && !quasiFinitaDetto) log.warn(`[Comande ${nome}] carta quasi finita`);
+    quasiFinitaDetto = r.stato.quasiFinita;
+    return problemaDi(r.stato);
+  }
 
   const evento = (e) => {
     stato = macchinaComande.passa(stato, e).stato;
@@ -112,6 +139,20 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
         }
         if (ora() - rispostaAlle < T.provaValida || (await raggiungibile(stampante))) {
           if (ora() - rispostaAlle >= T.provaValida) rispostaAlle = ora();
+          if (problemaCarta) {
+            // Carta finita o coperchio aperto l'ultima volta: si chiede di nuovo comande
+            // solo quando è a posto (ogni richiesta consuma un tentativo sul server).
+            const ancora = await controllaCarta();
+            if (ancora) {
+              errori++;
+              if (errori === 1 || errori % 10 === 0) log.warn(`[Comande ${nome}] ${ancora}: aspetto prima di chiedere comande`);
+              evento("SPENTA");
+              return attesa();
+            }
+            log.log(`[Comande ${nome}] ${problemaCarta}: risolto`);
+            problemaCarta = null;
+            errori = 0;
+          }
           evento("PRONTA");
           return 0;
         }
@@ -163,14 +204,33 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
           log.warn(`[Comande ${nome}] la comanda è a ${colonne} colonne ma la carta qui è ${stampante.width} mm: controllare la larghezza nell'admin`);
         }
         let esito;
+        const primaDi = await controllaCarta();
         if (blocchi.length === 0) {
           esito = { success: false, error: "Comanda vuota: niente da stampare" };
+        } else if (primaDi) {
+          // La stampante dice che non può: la comanda torna in coda col motivo (l'admin lo vede).
+          esito = { success: false, error: primaDi };
+          problemaCarta = primaDi;
         } else {
           esito = await stampa(blocchi, stampante);
           for (const pausa of T.riprovaStampa) {
             if (esito.success) break;
+            const pb = await controllaCarta();
+            if (pb) {
+              esito = { success: false, error: pb };
+              problemaCarta = pb;
+              break;
+            }
             await dormi(pausa);
             esito = await stampa(blocchi, stampante);
+          }
+          if (esito.success) {
+            // Finita durante la stampa: la comanda può essere uscita a metà, si rifà.
+            const dopo = await controllaCarta();
+            if (dopo) {
+              esito = { success: false, error: `${dopo} durante la stampa: la comanda può essere incompleta` };
+              problemaCarta = dopo;
+            }
           }
         }
         if (!esito.success) rispostaAlle = -Infinity;
@@ -223,7 +283,7 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
 
   return {
     passo,
-    stato: () => ({ stampante: nome, indirizzo: dove, stato, errori, ultima }),
+    stato: () => ({ stampante: nome, indirizzo: dove, stato, errori, ultima, carta: senzaStato ? "non si sa" : problemaCarta || "a posto" }),
   };
 }
 

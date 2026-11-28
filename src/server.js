@@ -11,6 +11,7 @@ const { cercaInRete } = require("./scoperta/rete");
 const { riconosciFiscale } = require("./scoperta/fiscale");
 const { tabellaArp } = require("./scoperta/arp");
 const { creaClienteSkipTap } = require("./ponte/skiptap");
+const { statoCartaPerCfg } = require("./comande/statoCarta");
 
 const VERSION = "2.1.0";
 const config = loadConfig();
@@ -46,6 +47,7 @@ function accendiPonte() {
       stampa: (blocchi, cfg) => printBlocks(blocchi, cfg),
       versione: VERSION,
       raggiungibile: (cfg) => isReachable(cfg),
+      statoCarta: (cfg) => statoCartaPerCfg(cfg),
     });
   } catch (err) {
     console.error(`[Ponte] non acceso: ${err.message}`);

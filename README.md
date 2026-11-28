@@ -106,9 +106,11 @@ Cosa fa il ciclo (`src/comande/ciclo.js`): a stampante spenta non chiede niente 
 consuma un tentativo sul server; una stampante che ha risposto non si ridomanda per 30 s); riprova la stampa due volte dentro i 90 secondi; scrive l'esito
 su `dati/giornale.json` **prima** di confermarlo, così una comanda stampata e riconsegnata perché
 la conferma si è persa non esce due volte; con il server giù aspetta sempre di più (fino a 60 s).
-Limite: sulla porta 9100 la stampante non dice se è finita la carta o se il coperchio è aperto;
-in quei casi la comanda risulta stampata anche se sulla carta non c'è (vale da sempre per le
-stampe dal browser).
+Carta e coperchio: prima e dopo ogni comanda il ponte fa la domanda di stato ESC/POS (`DLE EOT`)
+sulla 9100. Carta finita o coperchio aperto = la comanda torna in coda col motivo («Carta finita»,
+visibile nella coda dell'admin) e il ponte non ne chiede altre finché non è a posto; finita durante
+la stampa = la comanda si rifà. Una stampante che non risponde alla domanda (alcune Star, quelle di
+sistema o USB) si stampa come prima: lì una comanda senza carta risulta ancora stampata.
 
 ## Stampante fiscale (modulo Cassa)
 

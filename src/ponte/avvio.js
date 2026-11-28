@@ -23,7 +23,7 @@ const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferm
  * @param {{ config: { printers: object[] }, cartella: string, stampa: Function, raggiungibile: Function,
  *           log?: Console, estensioni?: Array<(ponte: object) => ({ ferma: () => Promise<void>, stato: () => object } | null)> }} o
  */
-function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, estensioni = [], versione = "2.1.0" }) {
+function avviaPonte({ config, cartella, stampa, raggiungibile, statoCarta = null, log = console, estensioni = [], versione = "2.1.0" }) {
   const percorso = percorsoLocale(cartella);
   const giornale = creaGiornale(path.join(cartella, "dati", "giornale.json"), { log });
   giornale.pulisci(VITA_GIORNALE_MS, "comanda:"); // solo le comande: gli esiti fiscali non scadono
@@ -50,7 +50,7 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, es
         log.warn(`[Ponte] «${c.stampante}» ha l'indirizzo Skip Tap ma non è tra le stampanti di questo PC`);
         continue;
       }
-      const ciclo = creaCicloComande({ indirizzo: c.indirizzo, stampante, server, stampa, raggiungibile, giornale, dormi, log });
+      const ciclo = creaCicloComande({ indirizzo: c.indirizzo, stampante, server, stampa, raggiungibile, statoCarta, giornale, dormi, log });
       const giro = giraCiclo(ciclo.passo, { log, nome: `Comande ${stampante.name}` });
       accesi.push({ tipo: "comande", stato: ciclo.stato, ferma: giro.ferma });
       log.log(`[Ponte] comande di «${stampante.name}» dalla coda Skip Tap (${indirizzoNascosto(c.indirizzo)})`);
