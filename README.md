@@ -4,6 +4,14 @@ Ponte di stampa locale per **Skip Tap**: stampa scontrini e comande in modo
 silenzioso su stampanti termiche, direttamente dal browser, senza dialog di
 stampa e senza cloud.
 
+Dalla v2.1.0 fa anche due cose da solo, senza browser aperti:
+
+- **comande dalla coda Skip Tap**: chiede al server le comande di ogni
+  stampante collegata, le stampa e conferma (vedi «Coda Skip Tap»);
+- **scontrini fiscali** del modulo Cassa sulla stampante fiscale del locale
+  (Custom / ITAL Retail PR2), con annullo, chiusura, cassetto e preconto
+  (vedi «Stampante fiscale»). **Spenta** finché non si fa la prova sul posto.
+
 Gira come piccolo server su `http://localhost:9100`. La dashboard Skip Tap, dal
 browser sullo stesso PC del locale, gli invia i job di stampa. Solo il bridge —
 che sta sulla **LAN del locale** — può raggiungere una stampante con IP privato:
@@ -75,6 +83,75 @@ da solo le stampanti in rete e USB e le pre-configura.
 | DELETE | `/configure/:name`    | Rimuove una stampante. |
 | POST   | `/print`              | Stampa uno scontrino HTML (`{ content, printer?, type:"html" }`). |
 | POST   | `/print-test/:name`   | Stampa una ricevuta di prova (accenti, €, larghezza, marca). |
+| GET    | `/skiptap`            | Stato dei cicli (comande e fiscale); i codici non si mostrano mai. |
+| POST   | `/skiptap`            | Collega una stampante alla sua coda: `{ stampante, indirizzo, sostituisci? }`, intestazione `X-Codice-Ponte`. |
+| DELETE | `/skiptap/:stampante` | Scollega (stessa intestazione). |
+
+## Coda Skip Tap (comande)
+
+1. Nell'admin Skip Tap → Stampanti: «Aggiungi stampante», tipo **Stampante su un PC**, poi
+   «Collega» e copia l'indirizzo (`https://…supabase.co/functions/v1/print-cloud/<codice>`).
+2. Sul PC del ponte: `POST http://localhost:9100/skiptap` con
+   `{ "stampante": "Cucina", "indirizzo": "<indirizzo copiato>" }` e l'intestazione
+   `X-Codice-Ponte: <codice>`. Il codice (8 caratteri) il ponte lo scrive nel registro al suo
+   avvio e lo tiene in `locale.json`.
+3. Da lì il ponte chiede ogni 3 secondi le comande di quella stampante, le stampa e conferma.
+
+Protezioni delle rotte `/skiptap`: rispondono solo ai siti della dashboard (`skiptap.com`, altri
+in `locale.json` → `originiDashboard`), accettano solo il server Skip Tap di produzione (altri in
+`serverAmmessi`), non sostituiscono un collegamento senza `"sostituisci": true`, 5 codici
+sbagliati = un minuto di attesa. Le rotte di sempre (`/print`, `/configure`…) sono come prima.
+
+Cosa fa il ciclo (`src/comande/ciclo.js`): a stampante spenta non chiede niente (ogni richiesta
+consuma un tentativo sul server); riprova la stampa due volte dentro i 90 secondi; scrive l'esito
+su `dati/giornale.json` **prima** di confermarlo, così una comanda stampata e riconsegnata perché
+la conferma si è persa non esce due volte; con il server giù aspetta sempre di più (fino a 60 s).
+
+## Stampante fiscale (modulo Cassa)
+
+Il ponte prende dal server (edge `cassa-ponte`, stesso codice di una stampante «Stampante su un
+PC» del locale) gli scontrini già incassati dalla cassa e i comandi (annullo, chiusura
+giornaliera, cassetto, preconto), li fa sulla stampante fiscale e scrive il numero.
+
+- **Driver**: `src/fiscale/custom/` per la famiglia Custom (ITAL Retail PR2, Custom K3…) col
+  servizio web XML (`POST http://<ip>/xml/printer.htm`). Altre marche: un driver nuovo con gli
+  stessi metodi in `src/fiscale/driver.js`.
+- **Uno scontrino esce una volta sola**: prima di mandarlo il ponte legge l'ultimo documento
+  della stampante e lo scrive sul server; se la risposta si perde lo rilegge e decide (uscito,
+  non uscito, o «incerto»: si ferma e una persona guarda la carta); senza poter leggere
+  l'ultimo documento non stampa; l'esito va sul giornale prima del server.
+- **Fermo di sicurezza**: se dopo uno scontrino la stampante dice un totale diverso da quello
+  della cassa, il ponte lo registra e si ferma. Per ripartire, dopo aver corretto il profilo:
+  togliere la voce `fiscale:fermo` da `dati/giornale.json` e riavviare.
+- **Ricerca**: all'avvio, ogni 6 ore e quando la fiscale non risponde da 3 minuti cerca in rete
+  (porte 9100 e 80). Riconosce la Custom con domande che non stampano; ritrova chi ha cambiato
+  indirizzo solo dalla matricola (fiscale) o dal MAC (comande); la fiscale non viene mai usata
+  per le comande. Lo dice al server, senza matricole.
+
+### NON verificato: prova sul posto prima di accendere
+
+Niente del driver è stato provato su una PR2 vera: le fonti pubbliche
+(lyancoder/fiscal-printer e DeusAcc/rt-fiscale, MIT; i fatti del protocollo da
+Andry018/IlMondoDelRisparmio, MPL) non sono d'accordo tra loro. Tutti i punti aperti stanno in
+**`src/fiscale/custom/profilo.js`** con la scelta più prudente e l'alternativa accanto, e si
+correggono in `locale.json` → `fiscale.profilo` senza toccare il codice. I test (`npm test`)
+usano una PR2 finta che legge **lo stesso profilo**: provano che il driver fa quello che dice il
+profilo, non che il profilo sia giusto.
+
+Con un tecnico e la stampante in modalità prova (o con documenti da annullare subito):
+
+1. `queryPrinterStatus` con e senza la matricola (accesso), **con RistorAndro acceso**: il
+   servizio web risponde? convive con RistorAndro?
+2. `getInfo` e `getVatTotalsOnDemand`: matricola, chiusure fatte, ultimo documento e totale
+   (senza ultimo documento il ponte non stampa).
+3. Uno scontrino da 0,01 € (un reparto di prova): formato degli importi (`importi`), quantità
+   (`quantita`), descrizione (`descrizioneMax`, accenti), `paymentType` dei pagamenti, nomi dei
+   campi della risposta (`campi`), `endFiscalReceipt` o `…Cut`.
+4. Annullo di quello scontrino (data a 6 o 8 cifre), chiusura giornaliera, cassetto, preconto.
+5. Carta finita, coperchio aperto, stampante spenta durante uno scontrino, cavo staccato dopo
+   l'invio: lo scontrino non deve uscire due volte.
+
+Solo dopo: `locale.json` → `"fiscale": { "attivo": true, … }`.
 
 ## Configurazione
 
@@ -86,7 +163,7 @@ per lo schema completo dei campi.
 
 ```bash
 npm install
-npm test          # test dei moduli puri (renderer + profili)
+npm test          # renderer e profili, poi coda, rotte, fiscale (PR2 finta) e ricerca
 npm run dev       # avvio con --watch
 ```
 
@@ -100,3 +177,10 @@ Architettura dei moduli (niente monoliti):
 - `scanner.js`         — discovery rete + stampanti di sistema.
 - `config.js`          — load/save + normalizzazione config.
 - `server.js`          — API HTTP.
+- `ponte/`             — coda Skip Tap: avvio, giornale su disco, `locale.json`, cliente HTTP, rotte `/skiptap`.
+- `comande/`           — ciclo delle comande e traduzione dei blocchi del server.
+- `fiscale/`           — ciclo fiscale, verifica dopo una risposta persa, driver (`custom/`: profilo, XML, trasporto).
+- `scoperta/`          — ricerca in rete, riconoscimento delle fiscali, ARP, stampanti ritrovate.
+
+`config.json` è nel repository e non ha segreti; `locale.json` (codici delle stampanti,
+matricola) e `dati/` (giornale) sono fuori da git.
