@@ -33,7 +33,8 @@ const fine4 = (m) => (m ? String(m).slice(-4).toUpperCase() : undefined);
 
 /** Il rapporto per il server, già pulito (le stampanti fiscali non sono «comande»). */
 function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate }) {
-  const fiscali = new Set(trovateFiscali.map((t) => t.indirizzo));
+  // Fuori dalle comande solo le fiscali riconosciute con certezza.
+  const fiscali = new Set(trovateFiscali.filter((t) => t.certo).map((t) => t.indirizzo));
   const comande = aperte9100
     .filter((ip) => !fiscali.has(ip))
     .map((ip) => {
@@ -46,7 +47,7 @@ function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate }) 
     indirizzo: t.indirizzo,
     porta: t.porta,
     configurata: t.indirizzo === fiscale.indirizzo,
-    modello: t.modello,
+    modello: t.certo ? t.modello : String(t.modello || "forse fiscale").slice(0, 40),
   }));
   return [...f, ...comande].slice(0, 50);
 }

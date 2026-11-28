@@ -20,7 +20,7 @@ test("riconosce la Custom con queryPrinterStatus e getInfo, senza stampare nient
   const porta = await finta.avvia();
   try {
     const t = await riconosciFiscale("127.0.0.1", { porta, attesaMs: 1000 });
-    assert.deepStrictEqual(t, { tipo: "fiscale", driver: "custom-xml", disponibile: true, indirizzo: "127.0.0.1", porta, modello: "Custom / ITAL Retail", matricola: "99MEX012345" });
+    assert.deepStrictEqual(t, { tipo: "fiscale", driver: "custom-xml", disponibile: true, certo: true, indirizzo: "127.0.0.1", porta, modello: "Custom / ITAL Retail", matricola: "99MEX012345" });
     assert.ok(finta.stato.richieste.every((r) => /queryPrinterStatus|getInfo/.test(r)), "solo domande");
     assert.strictEqual(finta.stato.documenti.length, 0);
   } finally {
@@ -29,26 +29,59 @@ test("riconosce la Custom con queryPrinterStatus e getInfo, senza stampare nient
   const conAccesso = creaFintaPr2({ accesso: "matricola" });
   const p2 = await conAccesso.avvia();
   try {
-    const t = await riconosciFiscale("127.0.0.1", { porta: p2, attesaMs: 1000 });
-    assert.strictEqual(t.driver, "custom-xml");
+    // senza matricola: solo un'ipotesi
+    const ipotesi = await riconosciFiscale("127.0.0.1", { porta: p2, attesaMs: 1000 });
+    assert.strictEqual(ipotesi.certo, false);
+    // con la matricola nota: si riprova con l'accesso, ed è certa
+    const t = await riconosciFiscale("127.0.0.1", { porta: p2, attesaMs: 1000, matricola: "99MEX012345" });
+    assert.strictEqual(t.certo, true);
     assert.strictEqual(t.accesso, "matricola");
+    assert.strictEqual(t.matricola, "99MEX012345");
   } finally {
     await conAccesso.ferma();
   }
 });
 
-test("un altro servizio web (pagina di una termica qualsiasi) non è una fiscale", async () => {
-  const s = http.createServer((_req, res) => res.writeHead(404).end("no"));
-  await new Promise((r) => s.listen(0, "127.0.0.1", r));
-  try {
-    assert.strictEqual(await riconosciFiscale("127.0.0.1", { porta: s.address().port, attesaMs: 1000 }), null);
-  } finally {
-    s.close();
+test("altri servizi web (404, 200 a tutto, rinvio, password a tutto): mai una fiscale certa", async () => {
+  const casi = [
+    [(_q, r) => r.writeHead(404).end("no"), null],
+    [(_q, r) => r.writeHead(200, { "Content-Type": "text/html" }).end("<html><body>Termica</body></html>"), "rch"],
+    [(_q, r) => r.writeHead(302, { Location: "/login" }).end(), null],
+    [(_q, r) => r.writeHead(401, { "WWW-Authenticate": "Basic" }).end(), "custom-xml"],
+  ];
+  for (const [risponde, ipotesi] of casi) {
+    const s = http.createServer(risponde);
+    await new Promise((r) => s.listen(0, "127.0.0.1", r));
+    try {
+      const t = await riconosciFiscale("127.0.0.1", { porta: s.address().port, attesaMs: 1000, matricola: "99MEX012345" });
+      if (ipotesi === null) assert.strictEqual(t, null);
+      else {
+        assert.strictEqual(t.certo, false, `ipotesi ${ipotesi}`);
+        assert.strictEqual(t.driver, ipotesi);
+      }
+    } finally {
+      s.close();
+    }
   }
 });
 
+test("un'ipotesi di fiscale non esce dalle comande, non si sceglie e non si propone", async () => {
+  const { rapporto } = require("../src/scoperta/avvio");
+  const forse = { tipo: "fiscale", driver: "custom-xml", certo: false, indirizzo: "192.168.1.70", porta: 80, modello: "forse Custom (chiede la matricola)" };
+  const r = rapporto({ aperte9100: ["192.168.1.70"], trovateFiscali: [forse], stampanti: [], fiscale: fiscaleBase, spostate: [] });
+  assert.ok(r.some((x) => x.tipo === "comande" && x.indirizzo === "192.168.1.70"), "resta tra le comande");
+  const prima = await ritrovaFiscale({ fiscale: fiscaleBase, candidate: ["192.168.1.70"], riconosci: async () => forse });
+  assert.strictEqual(prima.fiscale.indirizzo, null);
+  const dopo = await ritrovaFiscale({
+    fiscale: { ...fiscaleBase, indirizzo: "192.168.1.50", matricola: "99MEX012345" },
+    candidate: ["192.168.1.70"],
+    riconosci: async (ip) => (ip === "192.168.1.70" ? { ...forse, matricola: "99MEX012345" } : null),
+  });
+  assert.strictEqual(dopo.candidato, undefined);
+});
+
 const fiscaleBase = normalizzaLocale({}).fiscale;
-const custom = (indirizzo, matricola) => ({ tipo: "fiscale", driver: "custom-xml", indirizzo, porta: 80, modello: "Custom / ITAL Retail", matricola });
+const custom = (indirizzo, matricola) => ({ tipo: "fiscale", driver: "custom-xml", certo: true, indirizzo, porta: 80, modello: "Custom / ITAL Retail", matricola });
 
 test("fiscale con indirizzo cambiato: solo una PROPOSTA (stessa matricola), mai uno spostamento da sola", async () => {
   const rete = { "192.168.1.50": null, "192.168.1.80": custom("192.168.1.80", "ALTRA000001"), "192.168.1.81": custom("192.168.1.81", "99MEX012345") };

@@ -63,11 +63,17 @@ function creaGiornale(percorso, { fs = fsReale, ora = Date.now, log = console } 
     tutte() {
       return Object.entries(voci).map(([chiave, voce]) => ({ chiave, ...voce }));
     },
-    /** Toglie le voci più vecchie di `etaMassimaMs` (la coda del server le ha già scartate). */
-    pulisci(etaMassimaMs) {
+    /**
+     * Toglie le voci più vecchie di `etaMassimaMs` che iniziano con `prefisso`
+     * (le comande: il server le scarta dopo 3 ore). Gli esiti fiscali e il
+     * fermo di sicurezza non scadono MAI: restano finché il server non li prende.
+     */
+    pulisci(etaMassimaMs, prefisso) {
+      if (typeof prefisso !== "string" || !prefisso) throw new Error("pulisci: serve il prefisso delle voci da togliere");
       const limite = ora() - etaMassimaMs;
       let tolte = 0;
       for (const [chiave, voce] of Object.entries(voci)) {
+        if (!chiave.startsWith(prefisso)) continue;
         if (!voce || typeof voce.quando !== "number" || voce.quando < limite) {
           delete voci[chiave];
           tolte++;

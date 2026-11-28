@@ -113,6 +113,7 @@ function preparaCiclo({ stampa, raggiungibile = async () => true, cartella = car
     raggiungibile,
     giornale,
     dormi: orologio.dormi,
+    ora: orologio.ora,
     log: { log() {}, warn() {}, error() {} },
   });
   async function gira(n) {
@@ -243,4 +244,27 @@ test("cliente Skip Tap: GET/POST come print-cloud, risposte classificate", async
   } finally {
     server.close();
   }
+});
+
+test("la stampante che ha risposto non si ridomanda per 30 s (la usa anche il vecchio programma)", async () => {
+  let prove = 0;
+  const t = preparaCiclo({ raggiungibile: async () => (prove++, true) });
+  for (let i = 0; i < 5; i++) t.coda.aggiungi(`66666666-0000-0000-0000-00000000000${i}`);
+  await t.gira(20);
+  assert.strictEqual(t.stampate.length, 5);
+  assert.ok(prove <= 2, `domande alla stampante: ${prove}`);
+});
+
+test("giornale: la pulizia all'avvio toglie solo le comande vecchie, mai gli esiti fiscali", () => {
+  const cartella = cartellaProvvisoria("pulizia");
+  const orologio = orologioFinto();
+  const g = creaGiornale(path.join(cartella, "giornale.json"), { ora: orologio.ora });
+  g.metti("comanda:vecchia", { ok: true });
+  g.metti("fiscale:scontrino:abc", { tipo: "scontrino", id: "abc", esito: { esito: "stampato" } });
+  g.metti("fiscale:fermo", { dettaglio: "totale diverso" });
+  orologio.avanza(5 * 60 * 60 * 1000); // PC spento tutta la notte
+  const dopo = creaGiornale(path.join(cartella, "giornale.json"), { ora: orologio.ora });
+  assert.strictEqual(dopo.pulisci(4 * 60 * 60 * 1000, "comanda:"), 1);
+  assert.deepStrictEqual(dopo.tutte().map((v) => v.chiave).sort(), ["fiscale:fermo", "fiscale:scontrino:abc"]);
+  assert.throws(() => dopo.pulisci(1000), /prefisso/);
 });

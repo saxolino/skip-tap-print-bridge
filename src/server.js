@@ -275,7 +275,10 @@ function accendiPonte() {
     config,
     salvaConfig: saveConfig,
     cerca: () => cercaInRete(),
-    riconosci: (ip) => riconosciFiscale(ip, { porta: ponte.leggiLocale().fiscale.porta }),
+    riconosci: (ip) => {
+      const f = ponte.leggiLocale().fiscale;
+      return riconosciFiscale(ip, { porta: f.porta, matricola: f.matricola });
+    },
     arp: tabellaArp,
     raggiungibile: (cfg) => isReachable(cfg),
     server: creaClienteSkipTap(),
@@ -309,7 +312,7 @@ async function autoDiscoverOnFirstBoot() {
     for (let i = 0; i < networkPrinters.length; i++) {
       const p = networkPrinters[i];
       const fiscale = await riconosciFiscale(p.ip, { attesaMs: 1500 }).catch(() => null);
-      if (fiscale) {
+      if (fiscale && fiscale.certo) {
         console.log(`  · ${p.ip}: stampante fiscale (${fiscale.modello}), non la uso per le comande`);
         continue;
       }

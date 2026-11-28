@@ -26,7 +26,7 @@ const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferm
 function avviaPonte({ config, cartella, stampa, raggiungibile, log = console, estensioni = [], versione = "2.1.0" }) {
   const percorso = percorsoLocale(cartella);
   const giornale = creaGiornale(path.join(cartella, "dati", "giornale.json"), { log });
-  giornale.pulisci(VITA_GIORNALE_MS);
+  giornale.pulisci(VITA_GIORNALE_MS, "comanda:"); // solo le comande: gli esiti fiscali non scadono
   const server = creaClienteSkipTap();
   let accesi = [];
   let locale = leggiLocale(percorso, { log });

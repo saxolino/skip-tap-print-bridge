@@ -29,7 +29,7 @@ async function ritrovaFiscale({ fiscale, candidate, riconosci }) {
   // 1. Dove l'avevamo lasciata.
   if (f.indirizzo) {
     const qui = await riconosci(f.indirizzo);
-    if (qui && qui.driver === f.driver && (!f.matricola || !qui.matricola || qui.matricola === f.matricola)) {
+    if (qui && qui.certo && qui.driver === f.driver && (!f.matricola || !qui.matricola || qui.matricola === f.matricola)) {
       if (!f.matricola && qui.matricola) f.matricola = qui.matricola;
       return { fiscale: f, cambiato: f.matricola !== fiscale.matricola, trovate: [qui] };
     }
@@ -41,7 +41,8 @@ async function ritrovaFiscale({ fiscale, candidate, riconosci }) {
     const t = await riconosci(ip);
     if (t) trovate.push(t);
   }
-  const stesse = trovate.filter((t) => t.driver === f.driver);
+  // Solo quelle riconosciute con certezza: un'ipotesi non si sceglie e non si propone.
+  const stesse = trovate.filter((t) => t.certo && t.driver === f.driver);
   if (f.indirizzo) {
     if (!f.matricola) {
       return { fiscale: f, cambiato: false, trovate, nota: "La stampante fiscale non risponde all'indirizzo di prima e la matricola non è nota: non la cerco altrove" };

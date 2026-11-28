@@ -48,6 +48,7 @@ const TEMPI = Object.freeze({
   massimo: 60000,
   fermo: 60000, // indirizzo non valido: si riprova ogni minuto
   riprovaStampa: [4000, 10000], // pause tra i tentativi di stampa qui (totale ben sotto i 90 s del server)
+  provaValida: 30000, // una stampante che ha risposto non si ridomanda per 30 s
 });
 
 /**
@@ -60,7 +61,7 @@ const TEMPI = Object.freeze({
  * @param {ReturnType<import('../ponte/giornale').creaGiornale>} o.giornale
  * @param {(ms: number) => Promise<void>} o.dormi
  */
-function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile, giornale, dormi, log = console, tempi = {} }) {
+function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile, giornale, dormi, ora = Date.now, log = console, tempi = {} }) {
   const T = { ...TEMPI, ...tempi };
   const nome = stampante.name;
   const dove = indirizzoNascosto(indirizzo);
@@ -70,6 +71,8 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
   /** Se il disco non scrive, la conferma da mandare resta almeno qui. */
   const inMemoria = new Map();
   let ultima = null;
+  /** Ultima volta che la stampante ha risposto: per 30 s non la si ridomanda (la usa anche RistorAndro). */
+  let rispostaAlle = -Infinity;
 
   const evento = (e) => {
     stato = macchinaComande.passa(stato, e).stato;
@@ -107,10 +110,12 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
           evento("DA_CONFERMARE");
           return 0;
         }
-        if (await raggiungibile(stampante)) {
+        if (ora() - rispostaAlle < T.provaValida || (await raggiungibile(stampante))) {
+          if (ora() - rispostaAlle >= T.provaValida) rispostaAlle = ora();
           evento("PRONTA");
           return 0;
         }
+        rispostaAlle = -Infinity;
         errori++;
         if (errori === 1 || errori % 10 === 0) log.warn(`[Comande ${nome}] stampante non raggiungibile: non chiedo comande finché non risponde`);
         evento("SPENTA");
@@ -168,6 +173,7 @@ function creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile,
             esito = await stampa(blocchi, stampante);
           }
         }
+        if (!esito.success) rispostaAlle = -Infinity;
         annota(job.id, { indirizzo, ok: esito.success === true, errore: esito.success ? null : String(esito.error || "Errore della stampante") });
         ultima = { id: job.id, ok: esito.success === true, errore: esito.success ? null : esito.error || null };
         if (!esito.success) log.warn(`[Comande ${nome}] comanda ${job.id.slice(0, 8)} non stampata: ${esito.error}`);

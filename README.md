@@ -103,9 +103,12 @@ in `locale.json` → `originiDashboard`), accettano solo il server Skip Tap di p
 sbagliati = un minuto di attesa. Le rotte di sempre (`/print`, `/configure`…) sono come prima.
 
 Cosa fa il ciclo (`src/comande/ciclo.js`): a stampante spenta non chiede niente (ogni richiesta
-consuma un tentativo sul server); riprova la stampa due volte dentro i 90 secondi; scrive l'esito
+consuma un tentativo sul server; una stampante che ha risposto non si ridomanda per 30 s); riprova la stampa due volte dentro i 90 secondi; scrive l'esito
 su `dati/giornale.json` **prima** di confermarlo, così una comanda stampata e riconsegnata perché
 la conferma si è persa non esce due volte; con il server giù aspetta sempre di più (fino a 60 s).
+Limite: sulla porta 9100 la stampante non dice se è finita la carta o se il coperchio è aperto;
+in quei casi la comanda risulta stampata anche se sulla carta non c'è (vale da sempre per le
+stampe dal browser).
 
 ## Stampante fiscale (modulo Cassa)
 
@@ -120,12 +123,16 @@ giornaliera, cassetto, preconto), li fa sulla stampante fiscale e scrive il nume
   della stampante e lo scrive sul server; se la risposta si perde lo rilegge e decide (uscito,
   non uscito, o «incerto»: si ferma e una persona guarda la carta); senza poter leggere
   l'ultimo documento non stampa; l'esito va sul giornale prima del server.
+- **Uno alla volta**: il server non ridà mai uno scontrino preso da poco (presa viva), neanche
+  allo stesso ponte: dopo un riavvio a metà scontrino si aspetta al massimo 3 minuti.
 - **Fermo di sicurezza**: se dopo uno scontrino la stampante dice un totale diverso da quello
   della cassa, il ponte lo registra e si ferma. Per ripartire, dopo aver corretto il profilo:
   togliere la voce `fiscale:fermo` da `dati/giornale.json` e riavviare.
 - **Ricerca**: all'avvio, ogni 6 ore e quando una stampante non risponde cerca in rete (porte
-  9100 e 80). Riconosce la Custom con domande che non stampano; la fiscale non viene mai usata
-  per le comande. Lo dice al server (indirizzi, porte, modelli, MAC; della matricola solo le
+  9100 e 80). Riconosce la Custom con domande che non stampano, ed è certa solo con una
+  risposta Custom vera; una pagina con la password o un servizio che risponde a tutto restano
+  un'ipotesi: nel rapporto sì, ma mai scelta come fiscale né tolta dalle comande. Una fiscale
+  certa non viene mai usata per le comande. Lo dice al server (indirizzi, porte, modelli, MAC; della matricola solo le
   ultime 4 cifre).
   - **Fiscale a un altro indirizzo**: il ponte NON si sposta da solo (chiunque nella rete può
     rispondere con la stessa matricola). Lo propone al server e continua sull'indirizzo di prima;

@@ -58,9 +58,11 @@ function serverFinto(orologio) {
         if (!corpo.fiscale_attivo) return { tipo: "ok", dati: { cassa: true, lavoro: null } };
         const inCoda = righe.filter((r) => r.stato === "pagato" && ["da_stampare", "in_coda"].includes(r.scontrino));
         const incerta = inCoda.find((r) => r.incerto);
+        // Una presa viva non si ridà mai (come cassa_ponte_lavoro): uno scontrino in volo per volta.
+        if (righe.some((x) => x.presa && x.presaScade >= ora)) return { tipo: "ok", dati: { cassa: true, lavoro: null } };
         const r = incerta
           ? (incerta.riprovaDopo > ora ? null : incerta)
-          : inCoda.find((x) => (!x.presa || x.presaScade < ora) && !(x.riprovaDopo > ora));
+          : inCoda.find((x) => !(x.riprovaDopo > ora));
         if (r) {
           r.presa = randomUUID();
           r.presaScade = ora + 180000;
