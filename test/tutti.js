@@ -1,0 +1,6 @@
+/**
+ * Tutti i test del ponte con il runner di Node (node:test), senza dipendenze.
+ * Funziona da Node 18. `npm test` lancia prima test/run.js (renderer e
+ * profili), poi questo.
+ */
+require("./comande.test");

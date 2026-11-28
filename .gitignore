@@ -4,3 +4,7 @@ dist/
 start.sh
 logs/
 *.log
+# Ponte Skip Tap: codici delle stampanti e giornale, MAI nel repository
+locale.json
+locale.json.tmp
+dati/

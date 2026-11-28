@@ -1,12 +1,14 @@
 const express = require("express");
 const cors = require("cors");
-const { loadConfig, saveConfig, normalizePrinter } = require("./config");
-const { printHtml, printTest, checkPrinter } = require("./printer");
+const { loadConfig, saveConfig, normalizePrinter, configDir } = require("./config");
+const { printHtml, printBlocks, isReachable, printTest, checkPrinter } = require("./printer");
 const { discoverAll } = require("./scanner");
 const { SUPPORTED } = require("./printerProfiles");
 const { systemTransportAvailable } = require("./printerFactory");
+const { avviaPonte } = require("./ponte/avvio");
+const { indirizzoValido, indirizzoNascosto } = require("./ponte/locale");
 
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 const config = loadConfig();
 const app = express();
 
@@ -235,6 +237,74 @@ app.post("/print-test/:name", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Coda Skip Tap (comande dal server, scontrini fiscali): vedi src/ponte/.
+//   GET    /skiptap              stato dei cicli (i codici non si mostrano mai)
+//   POST   /skiptap              { stampante, indirizzo } collega una stampante
+//                                di questo PC all'indirizzo dato dall'admin
+//                                («Collega», tipo «Stampante su un PC»)
+//   DELETE /skiptap/:stampante   scollega
+// ---------------------------------------------------------------------------
+let ponte = null;
+
+app.get("/skiptap", (_req, res) => {
+  if (!ponte) return res.json({ acceso: false, cicli: [] });
+  const locale = ponte.leggiLocale();
+  res.json({
+    acceso: true,
+    collegate: locale.comande.map((c) => ({ stampante: c.stampante, indirizzo: indirizzoNascosto(c.indirizzo) })),
+    fiscale: { attivo: locale.fiscale.attivo, driver: locale.fiscale.driver, indirizzo: locale.fiscale.indirizzo },
+    cicli: ponte.stato(),
+  });
+});
+
+app.post("/skiptap", async (req, res) => {
+  const { stampante, indirizzo } = req.body || {};
+  if (!ponte) return res.status(503).json({ error: "Ponte non ancora acceso" });
+  if (!config.printers.some((p) => p.name === stampante)) {
+    return res.status(404).json({ error: `Stampante "${stampante}" non trovata su questo PC` });
+  }
+  if (!indirizzoValido(indirizzo, "print-cloud")) {
+    return res.status(400).json({ error: "Indirizzo non valido: copialo intero dall'admin (Stampanti → Collega)" });
+  }
+  const locale = ponte.leggiLocale();
+  locale.comande = locale.comande.filter((c) => c.stampante !== stampante).concat([{ stampante, indirizzo }]);
+  try {
+    ponte.salvaLocale(locale);
+    await ponte.ricarica();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete("/skiptap/:stampante", async (req, res) => {
+  if (!ponte) return res.status(503).json({ error: "Ponte non ancora acceso" });
+  const nome = decodeURIComponent(req.params.stampante);
+  const locale = ponte.leggiLocale();
+  locale.comande = locale.comande.filter((c) => c.stampante !== nome);
+  try {
+    ponte.salvaLocale(locale);
+    await ponte.ricarica();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+function accendiPonte() {
+  try {
+    ponte = avviaPonte({
+      config,
+      cartella: configDir(),
+      stampa: (blocchi, cfg) => printBlocks(blocchi, cfg),
+      raggiungibile: (cfg) => isReachable(cfg),
+    });
+  } catch (err) {
+    console.error(`[Ponte] non acceso: ${err.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Auto-discovery on first boot (empty config)
 // ---------------------------------------------------------------------------
 async function autoDiscoverOnFirstBoot() {
@@ -308,6 +378,9 @@ app.listen(PORT, "127.0.0.1", async () => {
   console.log("");
   console.log("  Pronto! La dashboard rileva il bridge automaticamente.");
   console.log("");
+
+  // Coda Skip Tap: comande dal server e scontrini fiscali.
+  accendiPonte();
 });
 
 // Graceful shutdown
