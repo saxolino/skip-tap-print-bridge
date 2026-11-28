@@ -11,7 +11,8 @@ const { cercaInRete } = require("./scoperta/rete");
 const { riconosciFiscale } = require("./scoperta/fiscale");
 const { tabellaArp } = require("./scoperta/arp");
 const { creaClienteSkipTap } = require("./ponte/skiptap");
-const { statoCartaPerCfg } = require("./comande/statoCarta");
+const { statoCartaPerCfg, chiediStatoCarta } = require("./comande/statoCarta");
+const { creaSincro } = require("./ponte/sincro");
 const { creaAbbina, creaScambio } = require("./ponte/abbina");
 const { chiediCodiceAlPrimoAvvio } = require("./ponte/primoAvvio");
 
@@ -22,14 +23,27 @@ let ponte = null;
 // Errori mai gestiti: scritti, il ponte resta acceso (vedi ponte/processo.js).
 proteggiProcesso(process);
 
-// Collegare una stampante col codice breve dell'admin: dalla pagina
-// /collega e, al primo avvio in una finestra, dal terminale (ponte/abbina.js).
-const collegaConCodice = creaAbbina({ ponte: () => ponte, stampanti: () => config.printers, scambia: creaScambio() });
+let scoperta = null;
+let sincro = null;
+
+// Collegare questo PC col codice dell'admin: dalla pagina /collega e, al primo
+// avvio in una finestra, dal terminale (ponte/abbina.js). Col codice del
+// locale: subito elenco delle stampanti e ricerca in rete.
+const collegaConCodice = creaAbbina({
+  ponte: () => ponte,
+  stampanti: () => config.printers,
+  scambia: creaScambio(),
+  dopoPonte: async () => {
+    if (sincro) await sincro.giro();
+    if (scoperta) await scoperta.giro();
+  },
+});
 
 // Tutte le rotte locali, con la guardia (solo la dashboard Skip Tap; codice del
 // ponte per i cambi): vedi app.js.
 const app = creaApp({
   collegaConCodice,
+  ultimaRicerca: () => (scoperta ? scoperta.ultimaRicerca() : null),
   config,
   saveConfig,
   normalizePrinter,
@@ -61,9 +75,14 @@ function accendiPonte() {
     return;
   }
 
+  // Stampanti che l'admin ha chiamato per nome (col codice del locale): all'avvio,
+  // ogni 60 secondi e dopo ogni rapporto (ponte/sincro.js).
+  const server = creaClienteSkipTap();
+  sincro = creaSincro({ ponte: () => ponte, server });
+
   // Scoperta: ritrova le stampanti che hanno cambiato indirizzo e lo dice al
   // server (subito, poi ogni minuto si guarda se serve; vedi scoperta/avvio.js).
-  const scoperta = creaScoperta({
+  scoperta = creaScoperta({
     ponte,
     config,
     salvaConfig: saveConfig,
@@ -74,11 +93,16 @@ function accendiPonte() {
     },
     arp: tabellaArp,
     raggiungibile: (cfg) => isReachable(cfg),
-    server: creaClienteSkipTap(),
+    server,
+    // Foglietto «STAMPANTE N» solo dove risponde una stampante vera (domanda di stato ESC/POS).
+    stampanteCerta: async (ip, porta) => (await chiediStatoCarta(ip, porta, { attesaMs: 800 })).risposta === true,
+    stampa: (blocchi, cfg) => printBlocks(blocchi, cfg),
+    dopoRapporto: () => sincro.giro(),
     versione: VERSION,
   });
-  scoperta.giro();
+  sincro.giro().finally(() => scoperta.giro());
   setInterval(() => {
+    sincro.giro();
     scoperta.controlla();
   }, 60 * 1000).unref();
 }
@@ -147,7 +171,7 @@ const PORT = config.port || 9100;
 app.listen(PORT, "127.0.0.1", async () => {
   console.log("");
   console.log("  ╔══════════════════════════════════════════╗");
-  console.log(`  ║   Skip Tap Print Bridge v${VERSION}           ║`);
+  console.log(`  ║   Stampanti Skip Tap v${VERSION}              ║`);
   console.log(`  ║   http://localhost:${PORT}                  ║`);
   console.log("  ╚══════════════════════════════════════════╝");
 
@@ -161,17 +185,19 @@ app.listen(PORT, "127.0.0.1", async () => {
     });
   }
   console.log("");
-  console.log("  Pronto! La dashboard rileva il bridge automaticamente.");
+  console.log("  Pronto.");
   console.log("");
 
   // Coda Skip Tap: comande dal server e scontrini fiscali.
   accendiPonte();
 
-  // Nessuna stampante collegata a Skip Tap: dove si fa (e, in una finestra, si chiede qui).
+  // PC non ancora collegato: dove si fa (e, in una finestra, si chiede qui).
   const indirizzoPagina = `http://localhost:${PORT}/collega`;
-  const nessunaCollegata = ponte && ponte.leggiLocale().comande.length === 0;
-  if (nessunaCollegata) console.log(`  Per collegare una stampante a Skip Tap apri ${indirizzoPagina}\n`);
-  if (nessunaCollegata && process.stdin.isTTY && config.printers.length > 0) {
+  const l = ponte ? ponte.leggiLocale() : null;
+  const nessunaCollegata = l && !l.ponte && l.comande.length === 0;
+  if (l && l.scollegato && !l.ponte) console.log("  Scollegato dall'admin: scrivi un codice nuovo");
+  if (nessunaCollegata) console.log(`  Per collegare questo PC a Skip Tap apri ${indirizzoPagina}\n`);
+  if (nessunaCollegata && process.stdin.isTTY) {
     const readline = require("readline");
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     rl.on("SIGINT", () => process.exit(0)); // Ctrl+C chiude il ponte come sempre

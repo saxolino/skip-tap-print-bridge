@@ -11,3 +11,4 @@ require("./scoperta.test");
 require("./app.test");
 require("./statoCarta.test");
 require("./abbina.test");
+require("./ponteLocale.test");

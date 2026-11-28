@@ -1,7 +1,10 @@
 /**
- * paginaCollega — la pagina del ponte per collegare una stampante col codice
- * dell'admin: http://localhost:9100/collega (si apre sul PC dove gira il
- * ponte). Si sceglie la stampante, si scrive il codice, «Collega».
+ * paginaCollega — la pagina di «Stampanti Skip Tap» sul PC:
+ * http://localhost:9100/collega. Si scrive il codice che l'admin mostra in
+ * Stampanti › «Collega il tablet o il PC» e basta: la pagina dice «Collegato
+ * a <locale>», poi «Trovate N stampanti: dagli un nome nell'admin». Le stesse
+ * parole dell'app Android. Il codice di UNA stampante (come prima) funziona
+ * ancora: allora si sceglie anche quale stampante di questo PC.
  *
  * Chi può usarla: solo questa stessa pagina, aperta su questo PC.
  * - Host deve essere localhost o 127.0.0.1 (con la porta): un sito che si fa
@@ -24,23 +27,36 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-function pagina({ stampanti, collegate, nonce }) {
+/** Le righe di stato, uguali a quelle dell'app Android. */
+function righeStato(st) {
+  if (!st) return [];
+  if (st.scollegato && !st.collegato) return [{ testo: "Scollegato dall'admin: scrivi un codice nuovo", tipo: "err" }];
+  if (!st.collegato) return [];
+  const r = [{ testo: `Collegato a ${st.locale || "Skip Tap"}`, tipo: "ok" }];
+  if (Number.isInteger(st.trovate)) r.push({ testo: `Trovate ${st.trovate} stampanti: dagli un nome nell'admin`, tipo: "info" });
+  return r;
+}
+
+function pagina({ stampanti, collegate, nonce, stato }) {
   const voci = stampanti
-    .map((s, i) => {
+    .map((s) => {
       const c = collegate.has(s.name);
-      return `<label class="voce"><input type="radio" name="stampante" value="${esc(s.name)}" data-collegata="${c ? "1" : ""}"${i === 0 ? " checked" : ""}>
+      return `<label class="voce"><input type="radio" name="stampante" value="${esc(s.name)}" data-collegata="${c ? "1" : ""}">
         <span><b>${esc(s.name)}</b><small>${esc(s.interface || "")}${c ? " · già collegata" : ""}</small></span></label>`;
     })
     .join("\n");
-  const vuoto = stampanti.length === 0
-    ? `<p class="avviso">Su questo PC non c'è ancora nessuna stampante. Accendila, collegala alla rete o all'USB e riavvia il programma: la cerca da solo.</p>`
+  const scelta = stampanti.length
+    ? `<details class="gruppo"><summary>Solo per il codice di UNA stampante: quale stampante di questo PC</summary>${voci}</details>`
     : "";
+  const statoHtml = righeStato(stato)
+    .map((r) => `<p class="stato ${r.tipo}">${esc(r.testo)}</p>`)
+    .join("");
   return `<!doctype html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Collega una stampante · Skip Tap</title>
+<title>Stampanti Skip Tap</title>
 <style nonce="${nonce}">
   :root { color-scheme: light; --ink:#252820; --muted:#73766d; --line:#e2e2d9; --orange:#f26636; --ok:#2e9d5a; --err:#b9401b; }
   * { box-sizing: border-box; }
@@ -66,27 +82,28 @@ function pagina({ stampanti, collegate, nonce }) {
   #esito[data-ok="1"] { color: var(--ok); }
   #esito[data-ok="0"] { color: var(--err); }
   .avviso { color: var(--err); }
-  .gruppo { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .gruppo legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+  .gruppo { display: grid; gap: 8px; }
+  .gruppo summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .stato { font-weight: 600; }
+  .stato.ok { color: var(--ok); }
+  .stato.err { color: var(--err); }
+  .stato.info { color: var(--ink); }
 </style>
 </head>
 <body>
 <main>
   <div>
-    <h1>Collega una stampante a Skip Tap</h1>
-    <p class="sotto">Nell'admin Skip Tap apri Stampanti, scegli la stampante, premi «Collega» (tipo «Stampante su un PC»): compare un codice. Scrivilo qui.</p>
+    <h1>Stampanti Skip Tap</h1>
+    <p class="sotto">Nell'admin di Skip Tap apri Stampanti › «Collega il tablet o il PC»: compare un codice. Scrivilo qui.</p>
   </div>
+  <div id="stato" role="status" aria-live="polite">${statoHtml}</div>
   <form class="scheda" id="modulo" autocomplete="off">
-    ${vuoto}
-    <fieldset class="gruppo">
-      <legend>1. Quale stampante di questo PC</legend>
-      ${voci}
-    </fieldset>
-    <label class="campo">2. Scrivi il codice che vedi nell'admin
+    <label class="campo">Scrivi il codice che vedi nell'admin
       <input id="codice" name="codice" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="K7Q2 M9XD 3P" required>
     </label>
+    ${scelta}
     <label class="spunta" id="spunta"><input type="checkbox" id="sostituisci"> Sostituisci il collegamento di prima di questa stampante</label>
-    <button type="submit" id="vai"${stampanti.length === 0 ? " disabled" : ""}>Collega</button>
+    <button type="submit" id="vai">Collega</button>
     <p id="esito" role="status" aria-live="polite"></p>
   </form>
   <p class="sotto">Il codice vale 10 minuti e una volta sola. Se è scaduto, nell'admin premi «Nuovo codice».</p>
@@ -100,12 +117,25 @@ function pagina({ stampanti, collegate, nonce }) {
     const s = modulo.querySelector('input[name="stampante"]:checked');
     spunta.classList.toggle("si", !!(s && s.dataset.collegata));
   }
+  const statoBox = document.getElementById("stato");
+  function mostraStato(righe) {
+    statoBox.replaceChildren(...righe.map((r) => { const p = document.createElement("p"); p.className = "stato " + r.tipo; p.textContent = r.testo; return p; }));
+  }
+  // Dopo il collegamento col codice del locale: «Collegato a …», poi «Trovate N stampanti…».
+  async function segui(n) {
+    try {
+      const r = await fetch("/collega/stato");
+      const d = await r.json();
+      mostraStato(d.righe || []);
+      if (Number.isInteger(d.trovate) || n >= 40) return;
+    } catch {}
+    setTimeout(() => segui(n + 1), 3000);
+  }
   modulo.addEventListener("change", aggiornaSpunta);
   aggiornaSpunta();
   modulo.addEventListener("submit", async (e) => {
     e.preventDefault();
     const s = modulo.querySelector('input[name="stampante"]:checked');
-    if (!s) return;
     vai.disabled = true;
     esito.removeAttribute("data-ok");
     esito.textContent = "Collego…";
@@ -113,12 +143,13 @@ function pagina({ stampanti, collegate, nonce }) {
       const r = await fetch("/collega", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stampante: s.value, codice: document.getElementById("codice").value, sostituisci: document.getElementById("sostituisci").checked }),
+        body: JSON.stringify({ stampante: s ? s.value : "", codice: document.getElementById("codice").value, sostituisci: document.getElementById("sostituisci").checked }),
       });
       const d = await r.json().catch(() => ({}));
       esito.dataset.ok = d.ok ? "1" : "0";
       esito.textContent = d.messaggio || (d.ok ? "Fatto." : "Non è andata: riprova.");
-      if (d.ok) { s.dataset.collegata = "1"; document.getElementById("codice").value = ""; aggiornaSpunta(); }
+      if (d.ok) { if (s) s.dataset.collegata = "1"; document.getElementById("codice").value = ""; aggiornaSpunta(); }
+      if (d.ok && d.ponte) { esito.textContent = ""; segui(0); }
     } catch {
       esito.dataset.ok = "0";
       esito.textContent = "Il programma non risponde: controlla che sia acceso.";
@@ -135,7 +166,7 @@ function pagina({ stampanti, collegate, nonce }) {
  * @param {{ ponte: () => any, stampanti: () => Array<{name: string, interface?: string}>,
  *           collegaConCodice: (d: object) => Promise<any>, log?: Console }} o
  */
-function rotteCollega({ ponte, stampanti, collegaConCodice, log = console }) {
+function rotteCollega({ ponte, stampanti, collegaConCodice, statoCollegamento = () => null, log = console }) {
   const router = express.Router();
   const soloQui = (req, res, next) => {
     if (!daQuestaPagina(req)) {
@@ -155,7 +186,13 @@ function rotteCollega({ ponte, stampanti, collegaConCodice, log = console }) {
       "Content-Security-Policy",
       `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
     );
-    res.type("html").send(pagina({ stampanti: stampanti(), collegate, nonce }));
+    res.type("html").send(pagina({ stampanti: stampanti(), collegate, nonce, stato: statoCollegamento() }));
+  });
+
+  // Lo stato per la pagina: collegato? a quale locale? quante stampanti trovate?
+  router.get("/collega/stato", soloQui, (_req, res) => {
+    const st = statoCollegamento() || { collegato: false, scollegato: false, locale: null, trovate: null };
+    res.json({ ...st, righe: righeStato(st) });
   });
 
   router.post(
@@ -177,4 +214,4 @@ function rotteCollega({ ponte, stampanti, collegaConCodice, log = console }) {
   return router;
 }
 
-module.exports = { rotteCollega, pagina };
+module.exports = { rotteCollega, pagina, righeStato };

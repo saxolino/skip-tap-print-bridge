@@ -23,11 +23,11 @@ const VITA_GIORNALE_MS = 4 * 60 * 60 * 1000; // il server scarta le comande ferm
  * @param {{ config: { printers: object[] }, cartella: string, stampa: Function, raggiungibile: Function,
  *           log?: Console, estensioni?: Array<(ponte: object) => ({ ferma: () => Promise<void>, stato: () => object } | null)> }} o
  */
-function avviaPonte({ config, cartella, stampa, raggiungibile, statoCarta = null, log = console, estensioni = [], versione = "2.1.0" }) {
+function avviaPonte({ config, cartella, stampa, raggiungibile, statoCarta = null, server: serverDato = null, log = console, estensioni = [], versione = "2.1.0" }) {
   const percorso = percorsoLocale(cartella);
   const giornale = creaGiornale(path.join(cartella, "dati", "giornale.json"), { log });
   giornale.pulisci(VITA_GIORNALE_MS, "comanda:"); // solo le comande: gli esiti fiscali non scadono
-  const server = creaClienteSkipTap();
+  const server = serverDato || creaClienteSkipTap();
   let accesi = [];
   let locale = leggiLocale(percorso, { log });
 
@@ -44,16 +44,34 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, statoCarta = null
 
   function accendi() {
     locale = leggiLocale(percorso, { log });
+    const accendiComande = (indirizzo, stampante, da) => {
+      const ciclo = creaCicloComande({ indirizzo, stampante, server, stampa, raggiungibile, statoCarta, giornale, dormi, log });
+      const giro = giraCiclo(ciclo.passo, { log, nome: `Comande ${stampante.name}` });
+      accesi.push({ tipo: "comande", da, stato: ciclo.stato, ferma: giro.ferma });
+      log.log(`[Ponte] comande di «${stampante.name}» dalla coda Skip Tap (${indirizzoNascosto(indirizzo)})`);
+    };
+    // Collegate a mano col codice di una stampante.
     for (const c of locale.comande) {
       const stampante = config.printers.find((p) => p.name === c.stampante);
       if (!stampante) {
         log.warn(`[Ponte] «${c.stampante}» ha l'indirizzo Skip Tap ma non è tra le stampanti di questo PC`);
         continue;
       }
-      const ciclo = creaCicloComande({ indirizzo: c.indirizzo, stampante, server, stampa, raggiungibile, statoCarta, giornale, dormi, log });
-      const giro = giraCiclo(ciclo.passo, { log, nome: `Comande ${stampante.name}` });
-      accesi.push({ tipo: "comande", stato: ciclo.stato, ferma: giro.ferma });
-      log.log(`[Ponte] comande di «${stampante.name}» dalla coda Skip Tap (${indirizzoNascosto(c.indirizzo)})`);
+      accendiComande(c.indirizzo, stampante, "a_mano");
+    }
+    // Venute dal locale: quelle che l'admin ha chiamato per nome (ponte/sincro.js).
+    const giaAccese = new Set(locale.comande.map((c) => c.indirizzo));
+    for (const s of locale.ponte ? locale.stampantiDalPonte : []) {
+      if (giaAccese.has(s.indirizzo)) continue;
+      accendiComande(s.indirizzo, {
+        name: s.nome,
+        interface: `tcp://${s.ip}:${s.porta}`,
+        brand: s.marca,
+        type: s.marca,
+        width: s.carta,
+        codepage: "pc858",
+        openCashDrawer: false,
+      }, "dal_locale");
     }
     // Scontrini fiscali: un ciclo solo, anche a fiscale spenta (dice al server che il ponte è vivo).
     const cassaPonte = indirizzoCassaPonte(locale);
@@ -90,7 +108,7 @@ function avviaPonte({ config, cartella, stampa, raggiungibile, statoCarta = null
   accendi();
 
   return {
-    stato: () => accesi.map((a) => ({ tipo: a.tipo, ...a.stato() })),
+    stato: () => accesi.map((a) => ({ tipo: a.tipo, ...(a.da ? { da: a.da } : {}), ...a.stato() })),
     /** Rilegge locale.json e riaccende tutto (dopo un collegamento nuovo). */
     async ricarica() {
       await spegni();

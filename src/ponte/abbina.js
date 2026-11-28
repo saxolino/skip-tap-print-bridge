@@ -1,7 +1,9 @@
 /**
- * abbina — collegare una stampante di questo PC alla sua coda Skip Tap con il
- * codice breve che si vede nell'admin (Stampanti → Collega, «Stampante su un
- * PC»), invece di copiare l'indirizzo lungo.
+ * abbina — collegare questo PC a Skip Tap con il codice breve dell'admin:
+ * - codice del LOCALE (Stampanti → «Collega il tablet o il PC»): la risposta
+ *   ha tipo "ponte"; il codice del locale vale per tutto cassa-ponte e per
+ *   l'elenco delle stampanti che l'admin chiama per nome (ponte/sincro.js);
+ * - codice di UNA stampante (come prima): l'indirizzo della sua coda.
  *
  * Il codice: 10 caratteri, cifre 2-9 e lettere senza I, L, O, mostrati
  * «K7Q2 M9XD 3P»; si accetta minuscolo, con spazi o trattini, o il testo del
@@ -20,7 +22,7 @@
  *   conta già per indirizzo IP e per codice).
  */
 
-const { indirizzoValido, indirizzoNascosto, serverAmmessiDi, SERVER_SKIPTAP } = require("./locale");
+const { indirizzoValido, indirizzoNascosto, serverAmmessiDi, normalizzaLocale, SERVER_SKIPTAP } = require("./locale");
 
 const CODICE_RE = /^[2-9A-HJKMNP-Z]{10}$/;
 const PREFISSO_QR = "SKIPTAP:STAMPANTE:";
@@ -64,6 +66,10 @@ function creaScambio({ fetch: fetchFn = globalThis.fetch, base = `https://${SERV
     } catch {
       dati = null;
     }
+    // Codice del locale («Collega il tablet o il PC»): vale per tutto il locale.
+    if (r.status === 200 && dati && dati.ok === true && dati.tipo === "ponte" && typeof dati.ponte === "string" && typeof dati.indirizzo_ponte === "string") {
+      return { tipo: "ponte", ponte: dati.ponte, indirizzo: dati.indirizzo_ponte, locale: typeof dati.locale === "string" ? dati.locale : null };
+    }
     if (r.status === 200 && dati && dati.ok === true && typeof dati.indirizzo === "string") {
       return {
         tipo: "ok",
@@ -94,18 +100,20 @@ const MESSAGGI = {
  * @param {{ ponte: any, stampanti: () => Array<{name: string}>, scambia: (c: string) => Promise<any>,
  *           log?: Console, ora?: () => number }} o
  */
-function creaAbbina({ ponte, stampanti, scambia, log = console, ora = Date.now }) {
+function creaAbbina({ ponte, stampanti, scambia, dopoPonte = null, log = console, ora = Date.now }) {
   let sbagliati = 0;
   let fermoFino = 0;
 
-  return async function collegaConCodice({ codice: scritto, stampante, sostituisci } = {}) {
+  return async function collegaConCodice({ codice: scritto, stampante: scelta, sostituisci } = {}) {
     const p = ponte();
-    if (!p) return { ok: false, stato: 503, messaggio: "Il ponte non è ancora acceso: riprova tra qualche secondo." };
-    if (typeof stampante !== "string" || !stampanti().some((s) => s.name === stampante)) {
+    if (!p) return { ok: false, stato: 503, messaggio: "Il programma non è ancora acceso: riprova tra qualche secondo." };
+    // La stampante si sceglie solo per il codice di UNA stampante; il codice del locale non la chiede.
+    let stampante = typeof scelta === "string" && scelta !== "" ? scelta : null;
+    if (stampante !== null && !stampanti().some((s) => s.name === stampante)) {
       return { ok: false, stato: 404, messaggio: "Scegli una stampante di questo PC." };
     }
     const locale = p.leggiLocale();
-    const gia = locale.comande.find((c) => c.stampante === stampante);
+    const gia = stampante !== null ? locale.comande.find((c) => c.stampante === stampante) : null;
     if (gia && sostituisci !== true) {
       return {
         ok: false,
@@ -125,7 +133,7 @@ function creaAbbina({ ponte, stampanti, scambia, log = console, ora = Date.now }
       const minuti = Math.max(1, Math.ceil(r.riprovaTra / 60));
       return { ok: false, stato: 429, messaggio: `Troppi codici sbagliati da questa rete: riprova tra ${minuti} ${minuti === 1 ? "minuto" : "minuti"}.` };
     }
-    if (r.tipo !== "ok") {
+    if (r.tipo !== "ok" && r.tipo !== "ponte") {
       if (r.tipo === "sbagliato") {
         sbagliati++;
         if (sbagliati >= 5) {
@@ -137,6 +145,46 @@ function creaAbbina({ ponte, stampanti, scambia, log = console, ora = Date.now }
       return { ok: false, stato: r.tipo === "rete" ? 502 : r.tipo === "non_valido" ? 400 : 404, messaggio: MESSAGGI[r.tipo] || MESSAGGI.rete };
     }
     sbagliati = 0;
+
+    if (r.tipo === "ponte") {
+      // Codice del locale: un codice per TUTTO cassa-ponte e per l'elenco delle stampanti.
+      const adesso = p.leggiLocale();
+      const nuovo = { codice: r.ponte, indirizzo: r.indirizzo, locale: r.locale };
+      const prova = normalizzaLocale({ ...adesso, ponte: nuovo }).ponte;
+      if (!prova) {
+        log.error("[Ponte] il server ha risposto con un codice del locale non valido: collegamento NON salvato");
+        return { ok: false, stato: 502, messaggio: "Risposta strana dal server: collegamento non fatto. Nell'admin premi «Nuovo codice» e riprova." };
+      }
+      adesso.ponte = prova;
+      adesso.scollegato = false;
+      adesso.stampantiDalPonte = [];
+      p.salvaLocale(adesso);
+      await p.ricarica();
+      log.log(`[Ponte] collegato col codice del locale${prova.locale ? ` a ${prova.locale}` : ""} (${indirizzoNascosto(prova.indirizzo)})`);
+      if (dopoPonte) Promise.resolve().then(dopoPonte).catch(() => {});
+      return { ok: true, stato: 200, ponte: true, locale: prova.locale, messaggio: `Collegato a ${prova.locale || "Skip Tap"}` };
+    }
+
+    // Codice di UNA stampante senza averla scelta: va bene solo se sul PC ce n'è una sola.
+    if (stampante === null) {
+      const tutte = stampanti();
+      if (tutte.length !== 1) {
+        return {
+          ok: false,
+          stato: 409,
+          messaggio: "È il codice di una stampante: scegli quale stampante di questo PC e nell'admin premi «Nuovo codice». Per collegare tutto il locale usa «Collega il tablet o il PC».",
+        };
+      }
+      stampante = tutte[0].name;
+      if (p.leggiLocale().comande.some((c) => c.stampante === stampante) && sostituisci !== true) {
+        return {
+          ok: false,
+          stato: 409,
+          giaCollegata: true,
+          messaggio: `È il codice di una stampante e «${stampante}» è già collegata: spunta «Sostituisci il collegamento di prima» e nell'admin premi «Nuovo codice».`,
+        };
+      }
+    }
 
     // Il server ha risposto con un indirizzo: deve essere uno di Skip Tap.
     const adesso = p.leggiLocale();

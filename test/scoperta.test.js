@@ -65,11 +65,12 @@ test("altri servizi web (404, 200 a tutto, rinvio, password a tutto): mai una fi
   }
 });
 
-test("un'ipotesi di fiscale non esce dalle comande, non si sceglie e non si propone", async () => {
+test("un'ipotesi di fiscale non va al server come «comande», non si sceglie e non si propone", async () => {
   const { rapporto } = require("../src/scoperta/avvio");
   const forse = { tipo: "fiscale", driver: "custom-xml", certo: false, indirizzo: "192.168.1.70", porta: 80, modello: "forse Custom (chiede la matricola)" };
   const r = rapporto({ aperte9100: ["192.168.1.70"], trovateFiscali: [forse], stampanti: [], fiscale: fiscaleBase, spostate: [] });
-  assert.ok(r.some((x) => x.tipo === "comande" && x.indirizzo === "192.168.1.70"), "resta tra le comande");
+  assert.ok(!r.some((x) => x.tipo === "comande" && x.indirizzo === "192.168.1.70"), "una «forse fiscale» non è mai «comande» nel rapporto");
+  assert.ok(r.some((x) => x.tipo === "fiscale" && x.indirizzo === "192.168.1.70" && /forse/.test(x.modello)));
   const prima = await ritrovaFiscale({ fiscale: fiscaleBase, candidate: ["192.168.1.70"], riconosci: async () => forse });
   assert.strictEqual(prima.fiscale.indirizzo, null);
   const dopo = await ritrovaFiscale({
@@ -216,7 +217,7 @@ test("comande: spostata solo dopo 3 ricerche uguali in almeno 2 minuti, rapporto
   const ordine = t.fatti.filter((f) => f !== "salva locale");
   assert.deepStrictEqual(ordine.slice(-3), ["rapporto", "salva config", "ricarica"]);
   assert.deepStrictEqual(t.inviati.at(-1).corpo.trovate.find((x) => x.tipo === "comande"), {
-    tipo: "comande", indirizzo: "192.168.1.77", porta: 9100, configurata: true, nome: "Cucina", cambiato_da: "192.168.1.60",
+    tipo: "comande", indirizzo: "192.168.1.77", porta: 9100, configurata: true, nome: "Cucina", numero: 1, mac: "00:11:62:0a:0b:0c", cambiato_da: "192.168.1.60",
   });
 });
 

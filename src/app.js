@@ -37,8 +37,21 @@ function creaApp(d) {
   app.use(rotteSkipTap({ ponte: d.ponte, stampanti: () => config.printers, guardia, log }));
   // Pagina per collegare una stampante col codice breve dell'admin (vedi ponte/paginaCollega.js).
   const collegaConCodice = d.collegaConCodice ||
-    creaAbbina({ ponte: d.ponte, stampanti: () => config.printers, scambia: d.scambia || creaScambio(), log, ora: d.ora });
-  app.use(rotteCollega({ ponte: d.ponte, stampanti: () => config.printers, collegaConCodice, log }));
+    creaAbbina({ ponte: d.ponte, stampanti: () => config.printers, scambia: d.scambia || creaScambio(), dopoPonte: d.dopoPonte || null, log, ora: d.ora });
+  // Stato per la pagina: collegato col codice del locale? quante stampanti trovate nell'ultima ricerca?
+  const statoCollegamento = () => {
+    const p = d.ponte();
+    if (!p) return null;
+    const l = p.leggiLocale();
+    const ultima = d.ultimaRicerca ? d.ultimaRicerca() : null;
+    return {
+      collegato: Boolean(l.ponte),
+      scollegato: l.scollegato === true,
+      locale: l.ponte ? l.ponte.locale : null,
+      trovate: l.ponte && ultima && Number.isInteger(ultima.trovate) ? ultima.trovate : null,
+    };
+  };
+  app.use(rotteCollega({ ponte: d.ponte, stampanti: () => config.printers, collegaConCodice, statoCollegamento, log }));
   app.use(express.json({ limit: "5mb" }));
 
   app.get("/health", (_req, res) => {

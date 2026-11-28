@@ -100,6 +100,46 @@ const FISCALE_VUOTO = Object.freeze({
   profilo: {},
 });
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHIAVE_STAMPANTE_RE = /^(mac:([0-9a-f]{2}:){5}[0-9a-f]{2}|ip:\d{1,3}(\.\d{1,3}){3}:\d{1,5})$/;
+
+/** IPv4 in cifre della rete di un locale (10/8, 172.16/12, 192.168/16). */
+function ipDelLocale(ip) {
+  const m = String(ip === undefined || ip === null ? "" : ip).match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const o = m.slice(1).map((x) => (x.length > 1 && x.startsWith("0") ? NaN : Number(x)));
+  if (o.some((x) => !Number.isInteger(x) || x > 255)) return false;
+  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+}
+
+/** Il codice del locale (dal codice di «Collega il tablet o il PC»): {codice, indirizzo, locale} o null. */
+function ponteValido(p, ammessi) {
+  if (!p || typeof p !== "object") return null;
+  const codice = String(p.codice || "");
+  if (!CODICE_RE.test(codice) || !indirizzoValido(p.indirizzo, "cassa-ponte", ammessi)) return null;
+  if (!String(p.indirizzo).endsWith(`/cassa-ponte/${codice}`)) return null;
+  return { codice, indirizzo: String(p.indirizzo), locale: typeof p.locale === "string" && p.locale.trim() ? p.locale.trim().slice(0, 80) : null };
+}
+
+/** Una stampante delle comande venuta dal locale (azione «stampanti»), o null se qualcosa non va. */
+function stampanteDalPonte(s, ammessi) {
+  if (!s || typeof s !== "object") return null;
+  const porta = Number(s.porta);
+  const carta = Number(s.carta);
+  const nome = typeof s.nome === "string" ? s.nome.trim().slice(0, 60) : "";
+  if (!UUID_RE.test(String(s.id || "")) || !nome || !indirizzoValido(s.indirizzo, "print-cloud", ammessi) || !ipDelLocale(s.ip)) return null;
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) return null;
+  return {
+    id: String(s.id).toLowerCase(),
+    nome,
+    indirizzo: String(s.indirizzo),
+    ip: String(s.ip),
+    porta,
+    carta: carta === 58 ? 58 : 80,
+    marca: s.marca === "star" ? "star" : "epson",
+  };
+}
+
 /** Riempie i campi mancanti e scarta quelli sbagliati. */
 function normalizzaLocale(dati) {
   const d = dati && typeof dati === "object" ? dati : {};
@@ -118,6 +158,21 @@ function normalizzaLocale(dati) {
     serverAmmessi: ammessi.filter((h) => !SERVER_SKIPTAP.includes(h)),
     originiDashboard: [...new Set(originiExtra)],
     codiceAbbinamento: typeof d.codiceAbbinamento === "string" && CODICE_ABBINAMENTO_RE.test(d.codiceAbbinamento) ? d.codiceAbbinamento : null,
+    // Collegato col codice del locale: il codice vale per TUTTO cassa-ponte (mai quello di una stampante).
+    ponte: ponteValido(d.ponte, ammessi),
+    // L'admin ha tolto questo PC (o ne ha collegato un altro): fermo finché non si scrive un codice nuovo.
+    scollegato: d.scollegato === true,
+    // Stampanti delle comande che l'admin ha chiamato per nome (azione «stampanti»).
+    stampantiDalPonte: Array.isArray(d.stampantiDalPonte)
+      ? d.stampantiDalPonte.slice(0, 50).map((x) => stampanteDalPonte(x, ammessi)).filter(Boolean)
+      : [],
+    // Numero di ogni stampante trovata (per MAC, se no per ip:porta): lo stesso del foglietto e dell'admin.
+    numeri:
+      d.numeri && typeof d.numeri === "object" && !Array.isArray(d.numeri)
+        ? Object.fromEntries(Object.entries(d.numeri).filter(([k, v]) => CHIAVE_STAMPANTE_RE.test(k) && Number.isInteger(v) && v >= 1 && v <= 99))
+        : {},
+    // Stampanti su cui il foglietto «STAMPANTE N» è già uscito (una volta sola).
+    foglietti: Array.isArray(d.foglietti) ? [...new Set(d.foglietti.filter((k) => typeof k === "string" && CHIAVE_STAMPANTE_RE.test(k)))].slice(0, 200) : [],
     // MAC delle stampanti delle comande (nome → MAC): per ritrovarle se cambiano indirizzo.
     mac:
       d.mac && typeof d.mac === "object" && !Array.isArray(d.mac)
@@ -135,11 +190,13 @@ function normalizzaLocale(dati) {
 }
 
 /**
- * Indirizzo della edge cassa-ponte: quello scritto, oppure lo stesso codice
- * della prima stampante delle comande (il server accetta il codice di una
- * qualsiasi stampante «Print Bridge» del locale).
+ * Indirizzo della edge cassa-ponte. Collegato col codice del locale: SEMPRE
+ * quello. Tolto dall'admin: nessuno (fermo). Altrimenti, come prima, quello
+ * scritto o lo stesso codice della prima stampante delle comande.
  */
 function indirizzoCassaPonte(locale) {
+  if (locale.ponte) return locale.ponte.indirizzo;
+  if (locale.scollegato) return null;
   if (locale.cassaPonte) return locale.cassaPonte;
   const prima = locale.comande[0];
   if (!prima) return null;
@@ -173,6 +230,8 @@ function originiAmmesse(locale) {
 }
 
 module.exports = {
+  ipDelLocale,
+  stampanteDalPonte,
   SERVER_SKIPTAP,
   ORIGINI_DASHBOARD,
   indirizzoValido,

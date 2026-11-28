@@ -1,5 +1,5 @@
 #!/bin/bash
-# Skip Tap Print Bridge — Installer per macOS/Linux
+# Stampanti Skip Tap — programma per il PC — installer per macOS/Linux
 # Installa il bridge COME SERVIZIO PERSISTENTE: parte al login dell'utente e
 # si riavvia da solo se crasha o se la macchina viene riavviata.
 #   macOS → launchd (LaunchAgent, KeepAlive + RunAtLoad)
@@ -15,7 +15,7 @@ SERVICE_LABEL="com.skiptap.printbridge"
 
 echo ""
 echo "  ╔══════════════════════════════════════════╗"
-echo "  ║   Skip Tap Print Bridge — Installer       ║"
+echo "  ║   Stampanti Skip Tap — Installer          ║"
 echo "  ╚══════════════════════════════════════════╝"
 echo ""
 
@@ -128,7 +128,7 @@ install_linux_service() {
 
   cat > "$unit" << UNIT
 [Unit]
-Description=Skip Tap Print Bridge
+Description=Stampanti Skip Tap
 After=network.target
 
 [Service]
@@ -170,7 +170,7 @@ echo "  ╔═══════════════════════
 echo "  ║   ✓ Installazione completata!             ║"
 echo "  ╚══════════════════════════════════════════╝"
 echo ""
-echo "  Il Print Bridge è ora un servizio: parte da solo al boot e si"
+echo "  Stampanti Skip Tap è ora un servizio: parte da solo all'accensione e si"
 echo "  riavvia se si blocca. Non serve tenerlo aperto a mano."
 echo ""
 echo "  Verifica:  curl -s http://localhost:9100/health"

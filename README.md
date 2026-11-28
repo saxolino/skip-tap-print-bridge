@@ -1,8 +1,29 @@
-# Skip Tap Print Bridge
+# Stampanti Skip Tap (programma per il PC)
 
 Ponte di stampa locale per **Skip Tap**: stampa scontrini e comande in modo
 silenzioso su stampanti termiche, direttamente dal browser, senza dialog di
 stampa e senza cloud.
+
+Si chiama **Stampanti Skip Tap**, come l'app per il tablet Android, e si comporta allo stesso
+modo (stessi passi, stesse parole). Nei testi si dice «PC».
+
+## Un codice per il locale (come si collega)
+
+1. Admin → Stampanti → **«Collega il tablet o il PC»**: compare un codice di 10 caratteri.
+2. Sul PC si apre `http://localhost:9100/collega` (o lo chiede la finestra al primo avvio) e si
+   scrive il codice. La pagina dice **«Collegato a <locale>»**, poi
+   **«Trovate N stampanti: dagli un nome nell'admin»**.
+3. Su ogni stampante delle comande nuova (mai sulla fiscale, mai su una «forse fiscale», solo
+   su una stampante che risponde davvero) esce UNA volta un foglietto grande **«STAMPANTE N»**
+   con sotto «Dalle un nome nell'admin di Skip Tap › Stampanti». Lo stesso numero è nell'admin.
+4. Nell'admin si dà il nome (Cucina, Bar…): il programma chiede l'elenco all'avvio, ogni 60
+   secondi e dopo ogni ricerca, e da lì quella stampante riceve le comande.
+5. Il codice del locale vale per tutto (scontrini fiscali compresi). Se l'admin scollega il PC
+   (o ne collega un altro) il programma si ferma, dimentica il codice e le stampanti venute dal
+   locale, e la pagina dice **«Scollegato dall'admin: scrivi un codice nuovo»**.
+
+Il codice di UNA stampante (il modo di prima) funziona ancora; le stampanti collegate così restano.
+Contratto in rete: skip-tap-flow `docs/modules/stampanti-ponte-del-locale.md`.
 
 Dalla v2.1.0 fa anche due cose da solo, senza browser aperti:
 

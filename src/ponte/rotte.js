@@ -73,7 +73,7 @@ function creaGuardia({ ponte, log = console, ora = Date.now }) {
       const origine = req.get("Origin");
       // La pagina del ponte (/collega) parla solo con sé stessa: la sua origine
       // è ammessa SOLO lì, e lì non si mandano intestazioni CORS (non servono).
-      if (req.path === "/collega" && origine && daQuestaPagina(req)) return next();
+      if ((req.path === "/collega" || req.path === "/collega/stato") && origine && daQuestaPagina(req)) return next();
       if (origine) {
         const p = ponte();
         const ammesse = originiAmmesse(p ? p.leggiLocale() : null);

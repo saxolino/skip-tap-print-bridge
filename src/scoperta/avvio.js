@@ -31,16 +31,60 @@ const TEMPO_MINIMO_MS = 2 * 60 * 1000;
 
 const fine4 = (m) => (m ? String(m).slice(-4).toUpperCase() : undefined);
 
-/** Il rapporto per il server, già pulito (le stampanti fiscali non sono «comande»). */
-function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate }) {
-  // Fuori dalle comande solo le fiscali riconosciute con certezza.
-  const fiscali = new Set(trovateFiscali.filter((t) => t.certo).map((t) => t.indirizzo));
+/** Chi è una stampante per questo PC: il MAC se si legge, se no ip:porta. */
+function chiaveStampante(ip, porta, mac) {
+  return mac ? `mac:${mac}` : `ip:${ip}:${porta}`;
+}
+
+/**
+ * Numero della stampante (1–99), stabile su questo PC: lo stesso del foglietto
+ * «STAMPANTE N» e dell'admin. Se prima la si conosceva per ip:porta e adesso
+ * si legge il MAC, tiene il numero di prima. Cambia `numeri` (da salvare).
+ */
+function numeroDi(numeri, ip, porta, mac) {
+  const chiave = chiaveStampante(ip, porta, mac);
+  if (numeri[chiave]) return numeri[chiave];
+  const perIp = `ip:${ip}:${porta}`;
+  if (mac && numeri[perIp]) {
+    numeri[chiave] = numeri[perIp];
+    return numeri[chiave];
+  }
+  const usati = new Set(Object.values(numeri));
+  for (let n = 1; n <= 99; n++) {
+    if (!usati.has(n)) {
+      numeri[chiave] = n;
+      return n;
+    }
+  }
+  return null;
+}
+
+/**
+ * Il rapporto per il server, già pulito: le stampanti fiscali (anche le
+ * «forse fiscale») non sono «comande»; ogni stampante delle comande ha il suo
+ * numero e il MAC se si legge; «configurata» = collegata a mano o già
+ * chiamata per nome nell'admin.
+ */
+function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate, numeri = {}, tabella = [], dalPonte = [] }) {
+  const fiscali = new Set(trovateFiscali.map((t) => t.indirizzo));
   const comande = aperte9100
     .filter((ip) => !fiscali.has(ip))
     .map((ip) => {
       const sp = spostate.find((x) => x.a === ip);
       const s = stampanti.find((p) => (ipDi(p.interface) || {}).ip === ip) || (sp ? stampanti.find((p) => p.name === sp.nome) : null);
-      return { tipo: "comande", indirizzo: ip, porta: 9100, configurata: Boolean(s), ...(s ? { nome: s.name } : {}), ...(sp ? { cambiato_da: sp.da } : {}) };
+      const daAdmin = dalPonte.find((x) => x.ip === ip && x.porta === 9100);
+      const mac = (tabella.find((x) => x.indirizzo === ip) || {}).mac;
+      const numero = numeroDi(numeri, ip, 9100, mac);
+      return {
+        tipo: "comande",
+        indirizzo: ip,
+        porta: 9100,
+        configurata: Boolean(s || daAdmin),
+        ...(s ? { nome: s.name } : daAdmin ? { nome: daAdmin.nome } : {}),
+        ...(numero ? { numero } : {}),
+        ...(mac ? { mac } : {}),
+        ...(sp ? { cambiato_da: sp.da } : {}),
+      };
     });
   const f = trovateFiscali.map((t) => ({
     tipo: "fiscale",
@@ -52,13 +96,41 @@ function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate }) 
   return [...f, ...comande].slice(0, 50);
 }
 
+/** Il foglietto sulle stampanti nuove: grande il numero, sotto cosa fare. */
+function blocchiFoglietto(numero) {
+  return [
+    { text: `STAMPANTE ${numero}`, align: "center", bold: true, size: "large" },
+    { feed: 1 },
+    { text: "Dalle un nome nell'admin di Skip Tap › Stampanti", align: "center", bold: false, size: "normal" },
+  ];
+}
+
 /**
  * @param {{ ponte: object, config: { printers: object[] }, salvaConfig: (c: object) => boolean,
  *           cerca: () => Promise<Record<number,string[]>>, riconosci: (ip: string) => Promise<object|null>,
  *           arp: () => Array<{indirizzo:string, mac:string}>, raggiungibile: (cfg: object) => Promise<boolean>,
  *           server: object, versione?: string, log?: Console, ora?: () => number }} o
  */
-function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggiungibile, server, versione = "2.1.0", log = console, ora = Date.now }) {
+function creaScoperta({
+  ponte,
+  config,
+  salvaConfig,
+  cerca,
+  riconosci,
+  arp,
+  raggiungibile,
+  server,
+  /** È proprio una stampante (risponde alla domanda di stato)? Solo lì il foglietto. */
+  stampanteCerta = async () => false,
+  /** Stampa i blocchi su una stampante {name, interface, width}: { success }. */
+  stampa = null,
+  /** Dopo ogni rapporto arrivato al server: si richiede l'elenco delle stampanti (ponte/sincro.js). */
+  dopoRapporto = null,
+  versione = "2.1.0",
+  log = console,
+  ora = Date.now,
+}) {
+  let ultima = null;
   let inCorso = false;
   let ultimoGiro = -Infinity;
   let mute = 0;
@@ -121,14 +193,56 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
 
       if (salva) ponte.salvaLocale(locale);
 
+      // Le stampanti con la 9100 e il servizio web: fiscali (o forse) che la ricerca
+      // della fiscale non ha guardato (si ferma dove l'aveva lasciata). Mai «comande».
+      const fiscaliTutte = [...rf.trovate];
+      for (const ip of aperte9100) {
+        if (!aperte80.includes(ip) || fiscaliTutte.some((t) => t.indirizzo === ip)) continue;
+        const t = await riconosci(ip);
+        if (t) fiscaliTutte.push(t);
+      }
+
       // Rapporto PRIMA di spostare qualcosa.
-      const trovate = rapporto({ aperte9100, trovateFiscali: rf.trovate, stampanti: config.printers, fiscale: locale.fiscale, spostate: pronte });
+      const numeriPrima = JSON.stringify(locale.numeri);
+      const trovate = rapporto({
+        aperte9100,
+        trovateFiscali: fiscaliTutte,
+        stampanti: config.printers,
+        fiscale: locale.fiscale,
+        spostate: pronte,
+        numeri: locale.numeri,
+        tabella,
+        dalPonte: locale.ponte ? locale.stampantiDalPonte : [],
+      });
+      if (JSON.stringify(locale.numeri) !== numeriPrima) ponte.salvaLocale(locale);
       const indirizzo = indirizzoCassaPonte(locale);
       let arrivato = false;
       if (indirizzo) {
         const r = await server.cassaPonte(indirizzo, "rilevate", { versione, trovate, cambio_fiscale: cambioFiscale });
         arrivato = r.tipo === "ok";
         if (!arrivato) log.warn(`[Scoperta] rapporto non arrivato al server (${r.motivo || r.tipo})`);
+      }
+      const comandeTrovate = trovate.filter((t) => t.tipo === "comande");
+      ultima = { trovate: comandeTrovate.length, quando: ora() };
+
+      // Foglietto «STAMPANTE N»: solo col codice del locale, solo su stampanti certe e non
+      // ancora configurate, una volta per stampante (mai sulle fiscali, che qui non ci sono).
+      if (locale.ponte && stampa) {
+        for (const t of comandeTrovate) {
+          if (t.configurata || !t.numero) continue;
+          const chiave = chiaveStampante(t.indirizzo, t.porta, t.mac);
+          const dopo = ponte.leggiLocale();
+          if (dopo.foglietti.includes(chiave) || dopo.foglietti.includes(`ip:${t.indirizzo}:${t.porta}`)) continue;
+          if (!(await stampanteCerta(t.indirizzo, t.porta))) continue;
+          const e = await stampa(blocchiFoglietto(t.numero), { name: `Stampante ${t.numero}`, interface: `tcp://${t.indirizzo}:${t.porta}`, width: 80, brand: "epson" });
+          if (e && e.success) {
+            dopo.foglietti = [...dopo.foglietti, chiave];
+            ponte.salvaLocale(dopo);
+            log.log(`[Scoperta] foglietto «STAMPANTE ${t.numero}» stampato su ${t.indirizzo}`);
+          } else {
+            log.warn(`[Scoperta] foglietto «STAMPANTE ${t.numero}» non stampato su ${t.indirizzo}: riprovo alla prossima ricerca`);
+          }
+        }
       }
 
       const spostate = [];
@@ -149,6 +263,13 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
         log.warn(`[Scoperta] ${pronte.length} stampanti da spostare, ma il server non ha preso il rapporto: aspetto`);
       }
       if (riaccendi) await ponte.ricarica();
+      if (arrivato && dopoRapporto) {
+        try {
+          await dopoRapporto();
+        } catch (err) {
+          log.warn(`[Scoperta] elenco delle stampanti non aggiornato: ${err.message}`);
+        }
+      }
       return { trovate, fiscale: rf, comande: rc, spostate, inAttesa: [...inAttesa.values()], cambioFiscale };
     } catch (err) {
       log.error(`[Scoperta] ${err.message}`);
@@ -202,7 +323,7 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
     return giro();
   }
 
-  return { giro, controlla, applicaCambioFiscale };
+  return { giro, controlla, applicaCambioFiscale, ultimaRicerca: () => ultima };
 }
 
-module.exports = { creaScoperta, rapporto, RICERCHE_UGUALI, TEMPO_MINIMO_MS };
+module.exports = { creaScoperta, rapporto, numeroDi, chiaveStampante, blocchiFoglietto, RICERCHE_UGUALI, TEMPO_MINIMO_MS };
