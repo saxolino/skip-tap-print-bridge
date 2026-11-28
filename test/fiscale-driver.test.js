@@ -216,3 +216,18 @@ test("profilo: le correzioni di locale.json valgono solo per chiavi e tipi noti"
   assert.strictEqual("inventata" in p, false);
   assert.strictEqual(p.verificato, false);
 });
+
+test("date della stampante: anno a 4 cifre, GGMMAA, giorni bisestili, date impossibili rifiutate", () => {
+  assert.strictEqual(leggiData("20/04/2022"), "2022-04-20", "non 2020");
+  assert.strictEqual(leggiData("20/04/22"), "2022-04-20");
+  assert.strictEqual(leggiData("1.7.2019"), "2019-07-01");
+  assert.strictEqual(leggiData("28-11-2026 18:00"), "2026-11-28");
+  assert.strictEqual(leggiData("200422"), "2022-04-20");
+  assert.strictEqual(leggiData("20042022"), "2022-04-20");
+  assert.strictEqual(leggiData("29/02/2028"), "2028-02-29", "bisestile");
+  assert.strictEqual(leggiData("290224"), "2024-02-29");
+  assert.strictEqual(leggiData("2028-02-29T09:00:00"), "2028-02-29");
+  for (const no of ["29/02/2026", "31/04/2026", "00/01/2026", "32/01/2026", "15/13/2026", "2026-02-30", "290226", "20/04/20222", "1999-12-31", "boh", ""]) {
+    assert.strictEqual(leggiData(no), null, no);
+  }
+});

@@ -56,13 +56,30 @@ function leggiImporto(testo) {
   return m[1] ? -cent : cent;
 }
 
-/** Data della stampante → «AAAA-MM-GG». «2022-04-20T18:06:21» · «20/04/22» · «20/04/2022». */
+/** Giorno vero del calendario (niente 31/04, 29/02 solo negli anni bisestili)? */
+function dataVera(a, m, g) {
+  if (!(a >= 2000 && a <= 2099) || !(m >= 1 && m <= 12) || !(g >= 1 && g <= 31)) return false;
+  const d = new Date(Date.UTC(a, m - 1, g));
+  return d.getUTCFullYear() === a && d.getUTCMonth() === m - 1 && d.getUTCDate() === g;
+}
+
+function iso(a, m, g) {
+  return dataVera(a, m, g) ? `${a}-${String(m).padStart(2, "0")}-${String(g).padStart(2, "0")}` : null;
+}
+
+/**
+ * Data della stampante → «AAAA-MM-GG», o null se non è una data vera.
+ * «2022-04-20T18:06:21» · «20/04/2022» · «20/04/22» · «1/7/19» · «200422» (GGMMAA) · «20042022» (GGMMAAAA).
+ * Serve anche all'annullo (docDate): meglio null che un giorno sbagliato.
+ */
 function leggiData(testo) {
   const t = String(testo || "").trim();
-  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})/);
-  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  if (m) return iso(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)/);
+  if (m) return iso(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]));
+  m = t.match(/^(\d{2})(\d{2})(\d{4}|\d{2})$/);
+  if (m) return iso(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]));
   return null;
 }
 
