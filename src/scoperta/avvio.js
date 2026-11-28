@@ -1,26 +1,44 @@
 /**
- * scoperta all'avvio (e ogni 6 ore, e quando la fiscale non risponde da
- * qualche minuto): cerca le stampanti nella rete del locale, ritrova quelle
- * che hanno cambiato indirizzo (matricola per la fiscale, MAC per le
- * comande), lo scrive nelle impostazioni e lo dice al server (edge
- * cassa-ponte, «rilevate»). Così nessuno deve scrivere indirizzi a mano.
- * Il rapporto ha solo indirizzi, porte e modelli: niente matricole.
+ * scoperta — cerca le stampanti nella rete del locale (all'avvio, ogni 6 ore,
+ * quando una stampante non risponde), lo dice al server (edge cassa-ponte,
+ * «rilevate») e ritrova chi ha cambiato indirizzo. Così nessuno scrive
+ * indirizzi a mano, ma niente si sposta alla cieca:
+ *
+ * - STAMPANTE FISCALE: mai da sola. Se non risponde più e un'altra con la
+ *   stessa matricola risponde altrove, il ponte lo PROPONE (cambio_fiscale:
+ *   da, a, MAC, ultime 4 cifre della matricola) e continua sull'indirizzo di
+ *   prima. Una persona conferma dalla cassa (cassa_ponte_conferma_cambio);
+ *   allora il server non dà lavoro, il ciclo fiscale passa la conferma qui
+ *   (fra un lavoro e l'altro, mai con uno scontrino in volo), si ricontrolla
+ *   la matricola al nuovo indirizzo e solo allora ci si sposta.
+ * - STAMPANTI DELLE COMANDE: automatico ma prudente. Si sposta solo se per 3
+ *   ricerche di fila, in almeno 2 minuti, l'indirizzo di prima non risponde e
+ *   lo stesso MAC sta allo stesso indirizzo nuovo; il cambio si scrive nel
+ *   registro e si manda al server PRIMA di salvarlo (se il server non lo
+ *   prende, non si sposta).
+ * Il rapporto ha indirizzi, porte, modelli e MAC; della matricola solo le
+ * ultime 4 cifre.
  */
 
 const { ritrovaFiscale, ritrovaComande, ipDi } = require("./ritrova");
 const { indirizzoCassaPonte } = require("../ponte/locale");
 
 const SEI_ORE = 6 * 60 * 60 * 1000;
+const DIECI_MINUTI = 10 * 60 * 1000;
+const RICERCHE_UGUALI = 3;
+const TEMPO_MINIMO_MS = 2 * 60 * 1000;
+
+const fine4 = (m) => (m ? String(m).slice(-4).toUpperCase() : undefined);
 
 /** Il rapporto per il server, già pulito (le stampanti fiscali non sono «comande»). */
-function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, cambiateComande, fiscaleCambiataDa }) {
+function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, spostate }) {
   const fiscali = new Set(trovateFiscali.map((t) => t.indirizzo));
   const comande = aperte9100
     .filter((ip) => !fiscali.has(ip))
     .map((ip) => {
-      const s = stampanti.find((p) => (ipDi(p.interface) || {}).ip === ip);
-      const c = cambiateComande.find((x) => x.a === ip);
-      return { tipo: "comande", indirizzo: ip, porta: 9100, configurata: Boolean(s), ...(s ? { nome: s.name } : {}), ...(c ? { cambiato_da: c.da } : {}) };
+      const sp = spostate.find((x) => x.a === ip);
+      const s = stampanti.find((p) => (ipDi(p.interface) || {}).ip === ip) || (sp ? stampanti.find((p) => p.name === sp.nome) : null);
+      return { tipo: "comande", indirizzo: ip, porta: 9100, configurata: Boolean(s), ...(s ? { nome: s.name } : {}), ...(sp ? { cambiato_da: sp.da } : {}) };
     });
   const f = trovateFiscali.map((t) => ({
     tipo: "fiscale",
@@ -28,7 +46,6 @@ function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, cambiateComa
     porta: t.porta,
     configurata: t.indirizzo === fiscale.indirizzo,
     modello: t.modello,
-    ...(fiscaleCambiataDa && t.indirizzo === fiscale.indirizzo ? { cambiato_da: fiscaleCambiataDa } : {}),
   }));
   return [...f, ...comande].slice(0, 50);
 }
@@ -41,8 +58,12 @@ function rapporto({ aperte9100, trovateFiscali, stampanti, fiscale, cambiateComa
  */
 function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggiungibile, server, versione = "2.1.0", log = console, ora = Date.now }) {
   let inCorso = false;
-  let ultimoGiro = 0;
+  let ultimoGiro = -Infinity;
   let mute = 0;
+  /** Stampanti delle comande forse spostate: nome → { a, da, porta, mac, volte, primo }. */
+  const inAttesa = new Map();
+  /** Cambio della fiscale proposto al server (o null). */
+  let cambioFiscale = null;
 
   async function giro() {
     if (inCorso) return null;
@@ -53,49 +74,77 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
       const aperte = await cerca();
       const aperte9100 = aperte[9100] || [];
       const aperte80 = aperte[80] || [];
+      const tabella = arp();
 
+      // Fiscale: si sceglie da sola solo la prima volta; uno spostamento si propone.
       const rf = await ritrovaFiscale({ fiscale: locale.fiscale, candidate: aperte80, riconosci });
-      const rc = await ritrovaComande({ stampanti: config.printers, mac: locale.mac, arp: arp(), aperte: aperte9100, raggiungibile });
-
-      let riaccendi = false;
       let salva = false;
+      let riaccendi = false;
       if (rf.cambiato) {
-        if (rf.cambiato_da) log.log(`[Scoperta] stampante fiscale ritrovata: ${rf.cambiato_da} → ${rf.fiscale.indirizzo} (stessa matricola)`);
-        else if (rf.fiscale.indirizzo !== locale.fiscale.indirizzo) log.log(`[Scoperta] stampante fiscale trovata a ${rf.fiscale.indirizzo}`);
+        if (rf.fiscale.indirizzo !== locale.fiscale.indirizzo) {
+          log.log(`[Scoperta] stampante fiscale trovata a ${rf.fiscale.indirizzo}`);
+          riaccendi = true;
+        }
         locale.fiscale = rf.fiscale;
         salva = true;
-        riaccendi = true;
-      } else if (rf.nota) {
-        log.warn(`[Scoperta] ${rf.nota}`);
       }
+      if (rf.candidato) {
+        const mac = (tabella.find((x) => x.indirizzo === rf.candidato.a) || {}).mac;
+        const nuovo = { da: rf.candidato.da, a: rf.candidato.a, ...(mac ? { mac } : {}), matricola_fine: fine4(rf.candidato.matricola) };
+        if (!cambioFiscale || cambioFiscale.a !== nuovo.a) log.warn(`[Scoperta] ${rf.nota} (stessa matricola …${nuovo.matricola_fine})`);
+        cambioFiscale = nuovo;
+      } else {
+        if (rf.nota) log.warn(`[Scoperta] ${rf.nota}`);
+        cambioFiscale = null;
+      }
+
+      // Comande: candidate che devono ripetersi uguali.
+      const rc = await ritrovaComande({ stampanti: config.printers, mac: locale.mac, arp: tabella, aperte: aperte9100, raggiungibile });
       if (JSON.stringify(rc.mac) !== JSON.stringify(locale.mac)) {
         locale.mac = rc.mac;
         salva = true;
       }
-      if (rc.cambiate.length) {
-        for (const c of rc.cambiate) log.log(`[Scoperta] «${c.nome}» ritrovata: ${c.da} → ${c.a} (stesso MAC)`);
-        // Stesso oggetto config del server: le rotte vedono subito l'indirizzo nuovo.
-        config.printers.splice(0, config.printers.length, ...rc.stampanti);
-        salvaConfig(config);
-        riaccendi = true;
+      const viste = new Set();
+      for (const c of rc.candidate) {
+        viste.add(c.nome);
+        const prima = inAttesa.get(c.nome);
+        if (prima && prima.a === c.a && prima.da === c.da) prima.volte++;
+        else inAttesa.set(c.nome, { ...c, volte: 1, primo: ora() });
       }
-      if (salva) ponte.salvaLocale(locale);
-      if (riaccendi) await ponte.ricarica();
+      for (const nome of [...inAttesa.keys()]) if (!viste.has(nome)) inAttesa.delete(nome); // tornata a rispondere, o MAC sparito
+      const pronte = [...inAttesa.values()].filter((c) => c.volte >= RICERCHE_UGUALI && ora() - c.primo >= TEMPO_MINIMO_MS);
 
-      const trovate = rapporto({
-        aperte9100,
-        trovateFiscali: rf.trovate,
-        stampanti: config.printers,
-        fiscale: locale.fiscale,
-        cambiateComande: rc.cambiate,
-        fiscaleCambiataDa: rf.cambiato_da,
-      });
+      if (salva) ponte.salvaLocale(locale);
+
+      // Rapporto PRIMA di spostare qualcosa.
+      const trovate = rapporto({ aperte9100, trovateFiscali: rf.trovate, stampanti: config.printers, fiscale: locale.fiscale, spostate: pronte });
       const indirizzo = indirizzoCassaPonte(locale);
+      let arrivato = false;
       if (indirizzo) {
-        const r = await server.cassaPonte(indirizzo, "rilevate", { versione, trovate });
-        if (r.tipo !== "ok") log.warn(`[Scoperta] rapporto non arrivato al server (${r.motivo || r.tipo})`);
+        const r = await server.cassaPonte(indirizzo, "rilevate", { versione, trovate, cambio_fiscale: cambioFiscale });
+        arrivato = r.tipo === "ok";
+        if (!arrivato) log.warn(`[Scoperta] rapporto non arrivato al server (${r.motivo || r.tipo})`);
       }
-      return { trovate, fiscale: rf, comande: rc };
+
+      const spostate = [];
+      if (pronte.length && arrivato) {
+        for (const c of pronte) {
+          const s = config.printers.find((p) => p.name === c.nome);
+          if (!s) continue;
+          log.log(`[Scoperta] «${c.nome}» spostata: ${c.da} → ${c.a} (stesso MAC ${c.mac}, ${c.volte} ricerche uguali)`);
+          s.interface = `tcp://${c.a}:${c.porta}`;
+          inAttesa.delete(c.nome);
+          spostate.push(c);
+        }
+        if (spostate.length) {
+          salvaConfig(config);
+          riaccendi = true;
+        }
+      } else if (pronte.length) {
+        log.warn(`[Scoperta] ${pronte.length} stampanti da spostare, ma il server non ha preso il rapporto: aspetto`);
+      }
+      if (riaccendi) await ponte.ricarica();
+      return { trovate, fiscale: rf, comande: rc, spostate, inAttesa: [...inAttesa.values()], cambioFiscale };
     } catch (err) {
       log.error(`[Scoperta] ${err.message}`);
       return null;
@@ -105,21 +154,43 @@ function creaScoperta({ ponte, config, salvaConfig, cerca, riconosci, arp, raggi
   }
 
   /**
-   * Da chiamare ogni minuto: se la fiscale non risponde da 3 minuti si cerca
-   * (al massimo ogni 10 minuti); ogni 6 ore comunque.
+   * Una persona ha confermato dalla cassa che la fiscale è al nuovo indirizzo:
+   * si ricontrolla (stessa matricola lì?) e ci si sposta. In ogni caso un
+   * rapporto nuovo: senza cambio il server lo toglie e ridà lavoro.
    */
-  async function controlla() {
-    const fiscale = ponte.stato().find((c) => c.tipo === "fiscale");
-    mute = fiscale && fiscale.attivo && fiscale.stampante === "non_risponde" ? mute + 1 : 0;
-    const passato = ora() - ultimoGiro;
-    if ((mute >= 3 && passato >= 10 * 60 * 1000) || passato >= SEI_ORE) {
-      mute = 0;
-      return giro();
+  async function applicaCambioFiscale(cambio) {
+    const locale = ponte.leggiLocale();
+    const lei = await riconosci(cambio.a);
+    if (lei && lei.driver === locale.fiscale.driver && lei.matricola && lei.matricola === locale.fiscale.matricola) {
+      log.log(`[Scoperta] stampante fiscale spostata (confermato dalla cassa): ${locale.fiscale.indirizzo} → ${cambio.a}`);
+      locale.fiscale = { ...locale.fiscale, indirizzo: cambio.a };
+      ponte.salvaLocale(locale);
+      cambioFiscale = null;
+      await ponte.ricarica();
+    } else {
+      log.error(`[Scoperta] cambio della fiscale confermato ma a ${cambio.a} non c'è la stessa matricola: resto dov'ero`);
     }
-    return null;
+    return giro();
   }
 
-  return { giro, controlla };
+  /** Da chiamare ogni minuto. */
+  async function controlla() {
+    const stati = ponte.stato();
+    const fiscale = stati.find((c) => c.tipo === "fiscale");
+    if (fiscale && fiscale.cambioConfermato) return applicaCambioFiscale(fiscale.cambioConfermato);
+    mute = fiscale && fiscale.attivo && fiscale.stampante === "non_risponde" ? mute + 1 : 0;
+    const comandeMute = stati.some((c) => c.tipo === "comande" && c.errori >= 3);
+    const passato = ora() - ultimoGiro;
+    const serve =
+      (inAttesa.size > 0 && passato >= 55 * 1000) || // stampante forse spostata: si ricontrolla ogni minuto
+      ((mute >= 3 || comandeMute) && passato >= DIECI_MINUTI) ||
+      passato >= SEI_ORE;
+    if (!serve) return null;
+    mute = 0;
+    return giro();
+  }
+
+  return { giro, controlla, applicaCambioFiscale };
 }
 
-module.exports = { creaScoperta, rapporto };
+module.exports = { creaScoperta, rapporto, RICERCHE_UGUALI, TEMPO_MINIMO_MS };

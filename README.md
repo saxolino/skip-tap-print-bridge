@@ -123,10 +123,18 @@ giornaliera, cassetto, preconto), li fa sulla stampante fiscale e scrive il nume
 - **Fermo di sicurezza**: se dopo uno scontrino la stampante dice un totale diverso da quello
   della cassa, il ponte lo registra e si ferma. Per ripartire, dopo aver corretto il profilo:
   togliere la voce `fiscale:fermo` da `dati/giornale.json` e riavviare.
-- **Ricerca**: all'avvio, ogni 6 ore e quando la fiscale non risponde da 3 minuti cerca in rete
-  (porte 9100 e 80). Riconosce la Custom con domande che non stampano; ritrova chi ha cambiato
-  indirizzo solo dalla matricola (fiscale) o dal MAC (comande); la fiscale non viene mai usata
-  per le comande. Lo dice al server, senza matricole.
+- **Ricerca**: all'avvio, ogni 6 ore e quando una stampante non risponde cerca in rete (porte
+  9100 e 80). Riconosce la Custom con domande che non stampano; la fiscale non viene mai usata
+  per le comande. Lo dice al server (indirizzi, porte, modelli, MAC; della matricola solo le
+  ultime 4 cifre).
+  - **Fiscale a un altro indirizzo**: il ponte NON si sposta da solo (chiunque nella rete può
+    rispondere con la stessa matricola). Lo propone al server e continua sull'indirizzo di prima;
+    una persona conferma dalla cassa (funzione `cassa_ponte_conferma_cambio`); allora il server
+    non dà lavoro, il ponte ricontrolla la matricola al nuovo indirizzo e si sposta fra un lavoro
+    e l'altro, mai con uno scontrino in volo.
+  - **Stampante delle comande a un altro indirizzo**: automatico, ma solo se per 3 ricerche di
+    fila in almeno 2 minuti l'indirizzo di prima non risponde e lo stesso MAC sta allo stesso
+    indirizzo nuovo; il cambio va nel registro e al server PRIMA di salvarlo.
 
 ### NON verificato: prova sul posto prima di accendere
 

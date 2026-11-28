@@ -50,21 +50,20 @@ test("un altro servizio web (pagina di una termica qualsiasi) non è una fiscale
 const fiscaleBase = normalizzaLocale({}).fiscale;
 const custom = (indirizzo, matricola) => ({ tipo: "fiscale", driver: "custom-xml", indirizzo, porta: 80, modello: "Custom / ITAL Retail", matricola });
 
-test("fiscale con indirizzo cambiato: ritrovata dalla stessa matricola, mai un'altra", async () => {
+test("fiscale con indirizzo cambiato: solo una PROPOSTA (stessa matricola), mai uno spostamento da sola", async () => {
   const rete = { "192.168.1.50": null, "192.168.1.80": custom("192.168.1.80", "ALTRA000001"), "192.168.1.81": custom("192.168.1.81", "99MEX012345") };
   const riconosci = async (ip) => rete[ip] || null;
   const f = { ...fiscaleBase, indirizzo: "192.168.1.50", matricola: "99MEX012345" };
   const r = await ritrovaFiscale({ fiscale: f, candidate: Object.keys(rete), riconosci });
-  assert.strictEqual(r.cambiato, true);
-  assert.strictEqual(r.fiscale.indirizzo, "192.168.1.81");
-  assert.strictEqual(r.cambiato_da, "192.168.1.50");
+  assert.strictEqual(r.cambiato, false);
+  assert.strictEqual(r.fiscale.indirizzo, "192.168.1.50", "resta dov'era");
+  assert.deepStrictEqual(r.candidato, { da: "192.168.1.50", a: "192.168.1.81", matricola: "99MEX012345" });
 
   const senza = await ritrovaFiscale({ fiscale: { ...f, matricola: null }, candidate: Object.keys(rete), riconosci });
-  assert.strictEqual(senza.cambiato, false, "senza matricola non si indovina");
-  assert.match(senza.nota, /matricola non è nota/);
-
-  const nessuna = await ritrovaFiscale({ fiscale: { ...f, matricola: "NONCE000000" }, candidate: Object.keys(rete), riconosci });
-  assert.strictEqual(nessuna.cambiato, false);
+  assert.strictEqual(senza.candidato, undefined, "senza matricola non si propone niente");
+  const due = await ritrovaFiscale({ fiscale: f, candidate: ["a", "b"], riconosci: async (ip) => (ip === "192.168.1.50" ? null : custom(ip, "99MEX012345")) });
+  assert.strictEqual(due.candidato, undefined, "due che dicono la stessa matricola: niente");
+  assert.match(due.nota, /stessa matricola/);
 });
 
 test("prima volta: si sceglie la fiscale solo se ce n'è una sola", async () => {
@@ -76,64 +75,160 @@ test("prima volta: si sceglie la fiscale solo se ce n'è una sola", async () => 
   assert.match(due.nota, /Più stampanti fiscali/);
 });
 
-test("comande: ritrovata dal MAC; senza MAC noto nessun tentativo; il MAC si impara", async () => {
+test("comande: candidata dal MAC (niente spostato qui); senza MAC noto nessun tentativo; il MAC si impara", async () => {
   const arp = leggiTabellaArp("? (192.168.1.77) at 0:11:62:a:b:c on en0\n? (192.168.1.61) at 0:11:62:a:b:d on en0\n");
-  const stampanti = [
-    { name: "Cucina", interface: "tcp://192.168.1.60:9100" },
-    { name: "Bar", interface: "tcp://192.168.1.61:9100" },
-    { name: "Pizzeria", interface: "tcp://192.168.1.62:9100" },
-  ];
   const r = await ritrovaComande({
-    stampanti,
+    stampanti: [
+      { name: "Cucina", interface: "tcp://192.168.1.60:9100" },
+      { name: "Bar", interface: "tcp://192.168.1.61:9100" },
+      { name: "Pizzeria", interface: "tcp://192.168.1.62:9100" },
+    ],
     mac: { Cucina: "00:11:62:0a:0b:0c" },
     arp,
     aperte: ["192.168.1.77", "192.168.1.61", "192.168.1.90"],
     raggiungibile: async (s) => s.name === "Bar",
   });
-  assert.deepStrictEqual(r.cambiate, [{ nome: "Cucina", da: "192.168.1.60", a: "192.168.1.77" }]);
-  assert.strictEqual(r.stampanti[0].interface, "tcp://192.168.1.77:9100");
-  assert.strictEqual(r.stampanti[2].interface, "tcp://192.168.1.62:9100", "Pizzeria: MAC sconosciuto, non si indovina con 192.168.1.90");
+  assert.deepStrictEqual(r.candidate, [{ nome: "Cucina", da: "192.168.1.60", a: "192.168.1.77", porta: 9100, mac: "00:11:62:0a:0b:0c" }]);
   assert.strictEqual(r.mac.Bar, "00:11:62:0a:0b:0d", "imparato il MAC di chi risponde");
 });
 
-test("giro completo: fiscale ritrovata e salvata, la fiscale non finisce tra le comande, rapporto senza matricole", async () => {
-  let locale = normalizzaLocale({
-    comande: [{ stampante: "Cucina", indirizzo: `https://ridnraqlgqwhyzgyyrmw.supabase.co/functions/v1/print-cloud/${"a".repeat(64)}` }],
-    fiscale: { attivo: true, indirizzo: "192.168.1.50", matricola: "99MEX012345" },
-  });
-  let ricariche = 0;
+const LINK = `https://ridnraqlgqwhyzgyyrmw.supabase.co/functions/v1/print-cloud/${"a".repeat(64)}`;
+
+/** Un ponte finto e una rete finta che il test cambia tra un giro e l'altro. */
+function scenario({ fiscale = { attivo: true, indirizzo: "192.168.1.50", matricola: "99MEX012345" }, mac = {} } = {}) {
+  const orologio = { t: 1_000_000 };
+  let locale = normalizzaLocale({ comande: [{ stampante: "Cucina", indirizzo: LINK }], fiscale, mac });
+  const fatti = [];
+  const rete = {
+    9100: ["192.168.1.77"],
+    80: ["192.168.1.81"],
+    arp: [{ indirizzo: "192.168.1.77", mac: "00:11:62:0a:0b:0c" }, { indirizzo: "192.168.1.81", mac: "00:11:62:aa:bb:cc" }],
+    raggiungibili: new Set(),
+    fiscali: { "192.168.1.81": custom("192.168.1.81", "99MEX012345") },
+    serverGiu: false,
+    statoPonte: [],
+  };
+  const config = { printers: [{ name: "Cucina", interface: "tcp://192.168.1.60:9100" }] };
   const ponte = {
     leggiLocale: () => JSON.parse(JSON.stringify(locale)),
     salvaLocale: (l) => {
+      fatti.push("salva locale");
       locale = normalizzaLocale(l);
     },
-    ricarica: async () => {
-      ricariche++;
-    },
-    stato: () => [],
+    ricarica: async () => fatti.push("ricarica"),
+    stato: () => rete.statoPonte,
   };
   const inviati = [];
-  const config = { printers: [{ name: "Cucina", interface: "tcp://192.168.1.60:9100" }] };
   const s = creaScoperta({
     ponte,
     config,
-    salvaConfig: () => true,
-    cerca: async () => ({ 9100: ["192.168.1.60", "192.168.1.81"], 80: ["192.168.1.81"] }),
-    riconosci: async (ip) => (ip === "192.168.1.81" ? custom(ip, "99MEX012345") : null),
-    arp: () => [],
-    raggiungibile: async () => true,
-    server: { cassaPonte: async (indirizzo, azione, corpo) => (inviati.push({ indirizzo, azione, corpo }), { tipo: "ok", dati: { risultato: "registrato" } }) },
+    salvaConfig: () => (fatti.push("salva config"), true),
+    cerca: async () => ({ 9100: [...rete[9100]], 80: [...rete[80]] }),
+    riconosci: async (ip) => rete.fiscali[ip] || null,
+    arp: () => rete.arp,
+    raggiungibile: async (st) => rete.raggiungibili.has(st.interface),
+    server: {
+      cassaPonte: async (_i, azione, corpo) => {
+        fatti.push(`rapporto${rete.serverGiu ? " perso" : ""}`);
+        inviati.push({ azione, corpo });
+        return rete.serverGiu ? { tipo: "riprova", motivo: "503" } : { tipo: "ok", dati: { risultato: "registrato" } };
+      },
+    },
     log: silenzio,
+    ora: () => orologio.t,
   });
-  const r = await s.giro();
-  assert.strictEqual(locale.fiscale.indirizzo, "192.168.1.81");
-  assert.strictEqual(ricariche, 1);
-  assert.strictEqual(inviati.length, 1);
-  assert.match(inviati[0].indirizzo, /\/cassa-ponte\/a{64}$/);
-  assert.strictEqual(inviati[0].azione, "rilevate");
-  assert.deepStrictEqual(r.trovate, [
-    { tipo: "fiscale", indirizzo: "192.168.1.81", porta: 80, configurata: true, modello: "Custom / ITAL Retail", cambiato_da: "192.168.1.50" },
-    { tipo: "comande", indirizzo: "192.168.1.60", porta: 9100, configurata: true, nome: "Cucina" },
-  ]);
-  assert.ok(!JSON.stringify(inviati[0].corpo).includes("99MEX012345"), "la matricola non va al server");
+  return { s, rete, config, fatti, inviati, orologio, locale: () => locale };
+}
+
+test("fiscale spostata: proposta al server con MAC e solo le ultime 4 cifre, resta sull'indirizzo di prima", async () => {
+  const t = scenario();
+  await t.s.giro();
+  await t.s.giro();
+  assert.strictEqual(t.locale().fiscale.indirizzo, "192.168.1.50", "nessuno spostamento senza conferma");
+  const c = t.inviati.at(-1).corpo.cambio_fiscale;
+  assert.deepStrictEqual(c, { da: "192.168.1.50", a: "192.168.1.81", mac: "00:11:62:aa:bb:cc", matricola_fine: "2345" });
+  assert.ok(!JSON.stringify(t.inviati).includes("99MEX012345"), "la matricola intera non va al server");
+});
+
+test("fiscale: confermata dalla cassa, ci si sposta solo se lì c'è davvero la stessa matricola", async () => {
+  const t = scenario();
+  await t.s.giro();
+  // il ciclo fiscale ha ricevuto la conferma dal server (lavoro → cambio_confermato)
+  t.rete.statoPonte = [{ tipo: "fiscale", attivo: true, stampante: "non_risponde", cambioConfermato: { da: "192.168.1.50", a: "192.168.1.81" } }];
+  await t.s.controlla();
+  assert.strictEqual(t.locale().fiscale.indirizzo, "192.168.1.81");
+  assert.ok(t.fatti.includes("ricarica"));
+  assert.strictEqual(t.inviati.at(-1).corpo.cambio_fiscale, null, "dopo lo spostamento il cambio sparisce");
+
+  // impostore: la conferma arriva ma al nuovo indirizzo risponde un'altra matricola
+  const u = scenario();
+  await u.s.giro();
+  u.rete.fiscali["192.168.1.81"] = custom("192.168.1.81", "FALSA000000");
+  await u.s.applicaCambioFiscale({ da: "192.168.1.50", a: "192.168.1.81" });
+  assert.strictEqual(u.locale().fiscale.indirizzo, "192.168.1.50");
+});
+
+test("comande: spostata solo dopo 3 ricerche uguali in almeno 2 minuti, rapporto PRIMA del salvataggio", async () => {
+  const t = scenario({ mac: { Cucina: "00:11:62:0a:0b:0c" } });
+  await t.s.giro();
+  t.orologio.t += 30_000;
+  await t.s.giro();
+  t.orologio.t += 30_000;
+  await t.s.giro(); // 3 ricerche ma solo 1 minuto
+  assert.strictEqual(t.config.printers[0].interface, "tcp://192.168.1.60:9100");
+  t.orologio.t += 61_000;
+  const r = await t.s.giro();
+  assert.strictEqual(t.config.printers[0].interface, "tcp://192.168.1.77:9100");
+  assert.deepStrictEqual(r.spostate.map((x) => [x.nome, x.da, x.a]), [["Cucina", "192.168.1.60", "192.168.1.77"]]);
+  const ordine = t.fatti.filter((f) => f !== "salva locale");
+  assert.deepStrictEqual(ordine.slice(-3), ["rapporto", "salva config", "ricarica"]);
+  assert.deepStrictEqual(t.inviati.at(-1).corpo.trovate.find((x) => x.tipo === "comande"), {
+    tipo: "comande", indirizzo: "192.168.1.77", porta: 9100, configurata: true, nome: "Cucina", cambiato_da: "192.168.1.60",
+  });
+});
+
+test("comande: se l'indirizzo di prima torna a rispondere si riparte da zero; server giù = niente spostamento", async () => {
+  const t = scenario({ mac: { Cucina: "00:11:62:0a:0b:0c" } });
+  await t.s.giro();
+  t.orologio.t += 60_000;
+  await t.s.giro();
+  t.rete.raggiungibili.add("tcp://192.168.1.60:9100"); // era solo spenta un attimo
+  t.orologio.t += 60_000;
+  const r = await t.s.giro();
+  assert.strictEqual(r.inAttesa.length, 0);
+  t.rete.raggiungibili.clear();
+  for (let i = 0; i < 3; i++) {
+    t.orologio.t += 60_000;
+    await t.s.giro();
+  }
+  assert.strictEqual(t.config.printers[0].interface, "tcp://192.168.1.77:9100", "dopo 3 nuove ricerche sì");
+
+  const u = scenario({ mac: { Cucina: "00:11:62:0a:0b:0c" } });
+  u.rete.serverGiu = true;
+  for (let i = 0; i < 4; i++) {
+    u.orologio.t += 60_000;
+    await u.s.giro();
+  }
+  assert.strictEqual(u.config.printers[0].interface, "tcp://192.168.1.60:9100", "il cambio non arrivato al server non si salva");
+  u.rete.serverGiu = false;
+  u.orologio.t += 60_000;
+  await u.s.giro();
+  assert.strictEqual(u.config.printers[0].interface, "tcp://192.168.1.77:9100");
+});
+
+test("controlla(): con una stampante forse spostata si ricerca ogni minuto, altrimenti solo quando serve", async () => {
+  const t = scenario({ mac: { Cucina: "00:11:62:0a:0b:0c" } });
+  await t.s.giro();
+  const prima = t.inviati.length;
+  t.orologio.t += 56_000;
+  await t.s.controlla();
+  assert.strictEqual(t.inviati.length, prima + 1);
+
+  const quieto = scenario({ fiscale: { attivo: true, indirizzo: "192.168.1.81", matricola: "99MEX012345" } });
+  quieto.rete[9100] = [];
+  await quieto.s.giro();
+  const n = quieto.inviati.length;
+  quieto.orologio.t += 60_000;
+  await quieto.s.controlla();
+  assert.strictEqual(quieto.inviati.length, n, "niente da ritrovare: nessuna ricerca in più");
 });

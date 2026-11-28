@@ -94,6 +94,7 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
   let fotografia = { stato: "sconosciuto", dettaglio: null, quando: 0 };
   const inMemoria = new Map();
   let ultimo = null;
+  let cambioConfermato = null;
 
   const evento = (e) => {
     stato = macchinaFiscale.passa(stato, e).stato;
@@ -187,6 +188,10 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
           return attesa();
         }
         errori = 0;
+        // Cambio d'indirizzo della fiscale confermato dalla cassa: il server non dà
+        // lavoro e la scoperta ci sposta (scoperta/avvio.js, fra un lavoro e l'altro).
+        const c = r.dati.cambio_confermato;
+        cambioConfermato = c && typeof c === "object" && typeof c.a === "string" ? { da: c.da, a: c.a } : null;
         const l = r.dati.lavoro;
         if (!l || !acceso()) {
           evento("NIENTE");
@@ -421,7 +426,16 @@ function creaCicloFiscale({ indirizzo, driver, attivo, profilo, server, giornale
 
   return {
     passo,
-    stato: () => ({ stato, errori, indirizzo: dove, attivo: acceso(), stampante: fotografia.stato, ultimo, fermo: fermo() ? fermo().dettaglio : null }),
+    stato: () => ({
+      stato,
+      errori,
+      indirizzo: dove,
+      attivo: acceso(),
+      stampante: fotografia.stato,
+      ultimo,
+      fermo: fermo() ? fermo().dettaglio : null,
+      cambioConfermato,
+    }),
   };
 }
 
